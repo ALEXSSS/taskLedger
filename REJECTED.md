@@ -144,7 +144,7 @@ In the order they were dropped. Times are from WORKLOG.md.
    interest at 1.03. Computing the exact figure (1.018) showed that this overstates by more than
    a fils and is exactly the remainder criterion 8 talks about. Replaced by carrying the
    remainder forward.
-2. **My first argument against criterion 6 (plan, dropped 19:03).** I had written that after E9
+2. **My first argument against criterion 6 (plan, dropped 19:03).** I had written that at the end
    the available balance is 465.00 where it "should" be 375.00, because without E7 Auth-B would
    have been approved. That compares with a world in which E7 never happened. The criterion talks
    about the state before E7, where the available balance was also 465.00. The argument proved
