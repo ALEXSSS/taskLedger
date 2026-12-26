@@ -15,7 +15,7 @@ macOS.
 ./mvnw test
 ```
 
-Replays the stream, prints the report and runs all 89 tests. **It ends with `Tests run: 89,
+Replays the stream, prints the report and runs all 88 tests. **It ends with `Tests run: 88,
 Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one failure is
 `KnownLimitationTest`, the deliberately failing test the brief asks for. Its message starts with
 `KNOWN LIMITATION, fails by design`.
@@ -24,7 +24,7 @@ Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one fai
 ./mvnw test -DexcludedGroups=known-failing
 ```
 
-The same suite without the deliberate failure: 88 tests, `BUILD SUCCESS`.
+The same suite without the deliberate failure: 87 tests, `BUILD SUCCESS`.
 
 ```bash
 ./mvnw -q compile exec:java
@@ -58,9 +58,9 @@ Events received
 
 ACC-001 (AED)
   Closing ledger balance before fees      -155.00
-  Fee assessments                         Day 2  -25.00  overdraft fee assessed (entry #6)
-                                          Day 4  -25.00  overdraft fee assessed (entry #7)
-                                          Day 5  -25.00  overdraft fee assessed (entry #8)
+  Fee assessments                         Day 2 closes at -370.00  ->  fee -25.00 (entry #6)
+                                          Day 4 closes at -180.00  ->  fee -25.00 (entry #7)
+                                          Day 5 closes at -205.00  ->  fee -25.00 (entry #8)
   Closing ledger balance after fees       -230.00
   Earlier days restated                   Day 2  250.00 -> -395.00
                                           Day 3  650.00 -> 5.00
@@ -86,7 +86,7 @@ Errors and warnings
 |---|---|
 | **Events received** | The events the ledger received that day, in stream order, each with the decision taken and the arithmetic behind it. `POSTED` wrote ledger entries; `APPROVED` / `DECLINED` answer an authorization; `REJECTED` means the event was refused and wrote nothing. |
 | **Closing ledger balance before fees** | Everything valued on or before that day, before the end-of-day run assesses or gives back any fee. |
-| **Fee assessments** | What the fee run did tonight. The day shown is the day the fee is *for* (its value date), which can be earlier than today. A `+25.00` line is a fee given back by a compensating entry. |
+| **Fee assessments** | What the fee run did tonight, and on what figure. The day shown is the day the fee is *for* (its value date), which can be earlier than today; "closes at" is that day's closing balance leaving its own fee aside. A `+25.00` line is a fee given back by a compensating entry. |
 | **Closing ledger balance after fees** | The closing balance once the fee run is done. |
 | **Earlier days restated** | Days already closed whose closing balance is no longer what the previous report said, because something back-valued arrived. |
 | **Interest accrued …** | The interest schedule as known tonight. It is provisional until Day 6: it follows the restated balances, so the figures for earlier days can change from one block to the next. |
@@ -118,12 +118,13 @@ delivered after the Day 6 event, and ends at 10.008.
 
 ## How it works
 
-- **Two append-only lists are the only state.** The event log holds everything that arrived
-  together with the decision taken; the journal holds the postings. Nothing in either is ever
-  changed or removed. Corrections are new entries that point at what they compensate.
-- **Everything else is computed from those lists.** A closing balance is the sum of the entries
-  valued on or before that day, so a back-valued entry restates past days without touching a
-  record. The state of an authorization is read off the event log.
+- **Two append-only lists hold everything that happened.** The event log holds every event that
+  arrived together with the decision taken; the journal holds the postings. Nothing in either is
+  ever changed or removed. Corrections are new entries that point at what they compensate.
+- **Balances and states are computed from those lists, never stored.** A closing balance is the
+  sum of the entries valued on or before that day, so a back-valued entry restates past days
+  without touching a record. The state of an authorization is read off the event log. Apart from
+  the two lists the ledger keeps only the day it is on and the end-of-day reports it has issued.
 - **An event is checked for form before anything else.** A malformed event is recorded as
   rejected and has no other effect; it cannot even move the clock.
 - **The end of a day runs in a fixed order.** The fee run looks at every day so far, oldest

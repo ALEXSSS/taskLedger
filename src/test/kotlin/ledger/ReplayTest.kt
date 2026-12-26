@@ -177,7 +177,8 @@ class ReplayTest {
         val text = renderReplay(ledger)
         val expectedLines = listOf(
             "  Closing ledger balance before fees      -155.00",
-            "  Fee assessments                         Day 2  -25.00  overdraft fee assessed (entry #6)",
+            "  Fee assessments                         Day 2 closes at -370.00  ->  fee -25.00 (entry #6)",
+            "  Fee assessments                         Day 2 closes at 250.00  ->  fee given back +25.00 (entry #13, compensates #6)",
             "  Closing ledger balance after fees       -230.00",
             "  Earlier days restated                   Day 2  250.00 -> -395.00",
             "  Interest accrued to date                1.02  = 0.10 + 0.10 + 0.26 + 0.19 + 0.18 + 0.19",

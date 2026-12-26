@@ -3,7 +3,7 @@
 Times are local wall-clock (UTC+3) and come from the machine: `date` output, file timestamps or
 commit times. The entries up to 19:34 were written at 19:35, when this file was created, from the
 file timestamps of the steps they describe. Every later entry was written at the time it shows.
-At 20:17 three earlier entries were reworded from the first person to neutral wording; no fact
+Earlier entries were reworded twice for accuracy of wording (three at 20:17, one at 20:42); no fact
 and no time was changed.
 
 The work was done with an AI coding assistant (Claude Code), as the brief permits: the assistant
@@ -13,8 +13,8 @@ was taken, with the reasoning, including the steps that turned out wrong.
 ## 2026-12-26
 
 - **18:04** — Empty Kotlin/Maven project created from the IDE template (`pom.xml`, `src/`).
-- **18:37** — Session start. First read of the brief. Replayed the six days by hand and drafted a
-  plan: value-dated balances, end-of-day fee run that re-evaluates past days, authorizations decided
+- **18:37** — Session start. First read of the brief. The six days were worked through as plain
+  arithmetic, before any code, and a plan drafted: value-dated balances, end-of-day fee run that re-evaluates past days, authorizations decided
   in real time. Marked criteria 2, 6, 7 and 8 as wrong. Interest total written down as 1.03.
 - **19:02** — Plan review. Re-read the brief line by line and checked the machine: JDK 26 present,
   no `mvn` on the PATH, no GitHub CLI.
@@ -151,3 +151,18 @@ was taken, with the reasoning, including the steps that turned out wrong.
   the cost of B6, the provisional evening figures in C4. NUMBERS: the "half of zero is zero"
   answers replaced by the nearest real alternative. README: 89 tests, new report lines. This log:
   the header now says which entries were written from file timestamps and that three were reworded.
+- **20:45** — A second independent reader, asked to play the examiner and build a question bank, came back
+  with weak spots as well as questions. Acted on these:
+  - a reversal valued *later* than its original was still allowed, and that is the direction that
+    costs the customer (E9 valued Day 6 leaves three fees standing). A reversal must now carry the
+    original's value date; money returned from a later date is a new credit;
+  - the report never printed -370.00, the figure of criterion 1. Each fee line now shows the
+    closing balance the fee was decided on;
+  - the architecture note blamed the fee run for the end-of-day cost without measuring. Measured
+    it (100, 200 and 400 accounts): rebuilding authorization states is the larger term by two
+    orders of magnitude; doubling the volume makes one decision four times slower and a day eight
+    times slower. Section 1 is rewritten on those figures; the checkpoint now says what it must
+    carry for the duplicate checks; the one control has a number (start at zero) and admits what
+    it does not stop.
+  A non-clean build had shown one test too many (a stale class). Counts from a clean build:
+  88 run, 1 failed by design; 87 green.

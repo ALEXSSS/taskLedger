@@ -87,6 +87,8 @@ class FeeRunTest {
         val account = report.accounts.single { it.accountId == AED_ACCOUNT }
         assertEquals(aed("-155.00"), account.closingBeforeFees)
         assertEquals(aed("-230.00"), account.closingAfterFees)
+        // What each fee was decided on: the day's closing balance leaving its own fee aside.
+        assertEquals(listOf("-370.00", "-180.00", "-205.00"), account.feeBasis.map { it.format() })
     }
 
     @Test
@@ -112,10 +114,11 @@ class FeeRunTest {
     }
 
     @Test
-    fun `a reversal valued later leaves the fees of the earlier days standing`() {
+    fun `money that comes back valued later leaves the fees of the earlier days standing`() {
+        // Not a reversal of E7 but a fresh credit of the same amount, valued the day it arrives.
         val ledger = newLedger()
         ledger.submitAll(aedEvents().take(8))
-        ledger.submit(reversal("E9", day = 6, of = "E7", valueDate = 6))
+        ledger.submit(credit("C9", day = 6, amount = "620.00"))
         val report = ledger.closeDay()
 
         assertEquals(listOf(2, 4, 5), ledger.feeEntries().map { it.valueDate })

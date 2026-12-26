@@ -14,6 +14,11 @@ data class AccountDay(
     val closingBeforeFees: Money,
     /** Fees assessed and fee reversals posted by this run; each one's value date is the day it is for. */
     val feeEntries: List<Entry>,
+    /**
+     * For each of [feeEntries], in the same order: the closing balance of the day it is for, leaving
+     * that day's own fee aside. This is the figure the fee run decided on.
+     */
+    val feeBasis: List<Money>,
     /** Closing ledger balance of the day once the fee run is done. */
     val closingAfterFees: Money,
     /**

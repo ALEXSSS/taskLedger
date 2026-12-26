@@ -90,7 +90,10 @@ value-dated balances, and a back-valued correction exists precisely so that the 
 treated as if the error had not happened. Where the reversed debit was the bank's own mistake it
 is also what the Central Bank of the UAE's Consumer Protection Standards (5.1.1.38 to 5.1.1.40)
 require: what the error cost the customer goes back immediately, without the customer having to
-claim it. Under "final" ACC-001 ends at 390.92.
+claim it. Under "final" ACC-001 ends at 390.92. The fee run cannot tell the bank's correction
+from any other back-valued credit, so a customer whose late deposit is back-valued gets the fees
+back too. Whether that is wanted is a question about who may back-value (A6), not about the fee
+run.
 
 **B6. When is the fee given back?**
 *Decision:* at the end of the day, like every fee decision, not at the moment the correcting
@@ -227,10 +230,12 @@ They cannot be equal. *Decision:* as equal as fils allow, 3.333, 3.333, 3.334, w
 fils on the last instalment, all three valued Day 5.
 
 **E3. The value date of a reversal.**
-*Decision:* the one the event carries, which may be later than the original's but not earlier.
-E9 says Day 2, the same as E7. A reversal valued later leaves the days in between overdrawn and
-their fees standing. One valued earlier would put the money back into days on which the original
-had not yet taken it out, and pay interest on it, so it is rejected.
+The event carries one; E9 says Day 2, the same as E7. May it differ from the original's?
+*Decision:* no. A reversal says "this should never have happened", so it counts from the day the
+original counted. Valued earlier it would put the money into days on which the original had not
+yet taken it out, and pay interest on it. Valued later it would leave the days in between
+overdrawn and their fees standing, which is the one direction that costs the customer. Money
+given back from a later date is a new credit, not a reversal.
 
 **E4. What can be reversed.**
 *Decision:* a posted credit or debit, once. A settlement, an authorization, a rejected event or
@@ -238,7 +243,8 @@ another reversal cannot.
 
 **E5. An amount with more decimals than its currency has (AED 10.005).**
 "Stored and rounded to their own precision." *Decision:* refused, not rounded. The ledger rounds
-only amounts it computes itself (interest, instalments).
+only amounts it computes itself (interest, instalments). The refusal happens where the amount is
+read (`Money.of` throws), before an event exists, so such an attempt is not in the event log.
 
 **E6. Opening balances.**
 Both are zero. *Decision:* no opening entry is written.

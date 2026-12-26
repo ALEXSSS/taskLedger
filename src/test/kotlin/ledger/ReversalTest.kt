@@ -35,32 +35,24 @@ class ReversalTest {
     }
 
     @Test
-    fun `a reversal counts from its own value date`() {
-        val ledger = ledgerWithBackValuedDebit()
-        ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 5))
-
-        assertEquals(aed("-370.00"), ledger.closingBalance(AED_ACCOUNT, 2), "days before the reversal's value date stay overdrawn")
-        assertEquals(aed("-370.00"), ledger.closingBalance(AED_ACCOUNT, 4))
-        assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 5))
-    }
-
-    @Test
-    fun `a reversal cannot be valued before the entry it reverses`() {
-        // A debit valued Day 5, "reversed" with value Day 2, would add 620.00 to Days 2, 3 and 4:
-        // money that was never in the account, earning interest.
+    fun `a reversal must carry the value date of the entry it reverses`() {
         val ledger = newLedger()
         ledger.submit(credit("E1", day = 1, amount = "1200.00"))
-        ledger.submit(debit("E7", day = 5, amount = "620.00", valueDate = 5))
+        ledger.submit(debit("E7", day = 5, amount = "620.00", valueDate = 3))
         val entriesBefore = ledger.entries.size
-        val record = ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
 
-        assertEquals(Outcome.REJECTED, record.outcome)
-        assertTrue("before the entry it reverses, which is valued Day 5" in record.detail, record.detail)
+        // Earlier: Days 2 would show 620.00 that was never in the account, and earn interest on it.
+        val earlier = ledger.submit(reversal("R1", day = 5, of = "E7", valueDate = 2))
+        // Later: Days 3 and 4 would stay as the debit made them, overdraft fees included.
+        val later = ledger.submit(reversal("R2", day = 5, of = "E7", valueDate = 5))
+
+        for (record in listOf(earlier, later)) {
+            assertEquals(Outcome.REJECTED, record.outcome)
+            assertTrue("must carry the value date of the entry it reverses, Day 3" in record.detail, record.detail)
+        }
         assertEquals(entriesBefore, ledger.entries.size)
-        assertEquals(aed("1200.00"), ledger.closingBalance(AED_ACCOUNT, 4))
-
-        // Same value date, as in the brief's stream, is fine.
-        assertEquals(Outcome.POSTED, ledger.submit(reversal("E10", day = 5, of = "E7", valueDate = 5)).outcome)
+        assertEquals(Outcome.POSTED, ledger.submit(reversal("R3", day = 5, of = "E7", valueDate = 3)).outcome)
+        assertEquals(aed("1200.00"), ledger.closingBalance(AED_ACCOUNT, 3))
     }
 
     @Test
@@ -93,7 +85,7 @@ class ReversalTest {
     fun `a reversal cannot itself be reversed`() {
         val ledger = ledgerWithBackValuedDebit()
         ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
-        val record = ledger.submit(reversal("R2", day = 5, of = "E9"))
+        val record = ledger.submit(reversal("R2", day = 5, of = "E9", valueDate = 2))
 
         assertEquals(Outcome.REJECTED, record.outcome)
         assertTrue("only a credit or a debit can be reversed" in record.detail)
@@ -102,7 +94,7 @@ class ReversalTest {
     @Test
     fun `a reversal must name an event of its own account`() {
         val ledger = ledgerWithBackValuedDebit()
-        val record = ledger.submit(Reversal("R1", 5, BHD_ACCOUNT, "E7", 5))
+        val record = ledger.submit(Reversal("R1", 5, BHD_ACCOUNT, "E7", 2))
 
         assertEquals(Outcome.REJECTED, record.outcome)
         assertTrue("belongs to another account" in record.detail)

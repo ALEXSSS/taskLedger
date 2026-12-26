@@ -26,7 +26,14 @@ fun renderDay(report: DayReport): String = buildString {
         appendLine()
         appendLine("${account.accountId} (${account.currency})")
         field("Closing ledger balance before fees", account.closingBeforeFees.format())
-        field("Fee assessments", account.feeEntries.map { it.describeFee() })
+        field(
+            "Fee assessments",
+            account.feeEntries.zip(account.feeBasis) { entry, basis ->
+                val what = if (entry.kind == EntryKind.FEE) "fee" else "fee given back"
+                val link = if (entry.reversesSeq != null) ", compensates #${entry.reversesSeq}" else ""
+                "Day ${entry.valueDate} closes at ${basis.format()}  ->  $what ${entry.amount.signed()} (entry #${entry.seq}$link)"
+            },
+        )
         field("Closing ledger balance after fees", account.closingAfterFees.format())
         if (account.restated.isNotEmpty()) {
             field("Earlier days restated", account.restated.map { "Day ${it.day}  ${it.reported.format()} -> ${it.now.format()}" })

@@ -105,6 +105,7 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
                 currency = account.currency,
                 closingBeforeFees = closingBeforeFees,
                 feeEntries = feeEntries.frozen(),
+                feeBasis = feeEntries.map { closingBalance(account.id, it.valueDate) - netFee(account.id, it.valueDate) }.frozen(),
                 closingAfterFees = closingAfterFees,
                 accruals = accruals.frozen(),
                 accrualsRestated = restatements(before?.accruals.orEmpty(), accruals),
@@ -396,8 +397,9 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
     }
 
     /**
-     * Posts the opposite of every entry the target event wrote. Nothing is removed. The reversal
-     * counts from its own value date, which may be later than the original's but not earlier.
+     * Posts the opposite of every entry the target event wrote. Nothing is removed. A reversal says
+     * "this should never have happened", so it has to count from the same day as the entry it takes
+     * back, and its value date must say so.
      */
     private fun reverse(account: Account, event: Reversal): Decision {
         val target = eventLog.firstOrNull { it.event.id == event.reversesEventId }
@@ -411,11 +413,11 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
             "event ${event.reversesEventId} has already been reversed"
         }
         val originals = journal.filter { it.sourceEventId == event.reversesEventId }
-        // Valued earlier than the original, the reversal would count for days on which the original
-        // did not: a balance that never existed, and interest paid on it.
-        ensure(originals.all { event.valueDate >= it.valueDate }) {
-            "a reversal valued Day ${event.valueDate} would take effect before the entry it reverses, " +
-                "which is valued Day ${originals.maxOf { it.valueDate }}"
+        // Valued earlier, it would put the money into days on which the original had not yet moved it.
+        // Valued later, it would leave the days in between as the original made them, fees included.
+        ensure(originals.all { it.valueDate == event.valueDate }) {
+            "a reversal must carry the value date of the entry it reverses, Day ${originals.first().valueDate}, " +
+                "not Day ${event.valueDate}"
         }
         val compensating = originals.map { original ->
             post(account, EntryKind.REVERSAL, -original.amount, event.valueDate, event.id, reversesSeq = original.seq)

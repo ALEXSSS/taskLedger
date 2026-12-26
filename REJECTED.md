@@ -212,3 +212,15 @@ The rest came out of an independent review of the finished code (20:37).
     and `tools/alternatives.py`, a second model that shares no code with the ledger, reproduces
     each figure. One figure was also wrong: interest frozen at each evening's balance is 0.83,
     not 0.84.
+
+And from a second reader who played the examiner (20:42):
+
+21. **A reversal valued later than its original.** Item 13 closed one direction only. The other,
+    still allowed, was the one that costs the customer: E9 valued Day 6 would have left all three
+    fees standing. A reversal must now carry the original's value date; money given back from a
+    later date is a new credit.
+22. **Claiming the slow part without measuring it.** The architecture note blamed the fee run for
+    the end-of-day cost. Measured, rebuilding the authorization states is the larger term by two
+    orders of magnitude. The note now carries the measurements.
+23. **A report that never printed −370.00.** The figure of criterion 1 existed only in a test.
+    Each fee line now shows the closing balance the fee was decided on.
