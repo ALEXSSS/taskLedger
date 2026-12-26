@@ -137,3 +137,9 @@ was taken, with the reasoning, including the steps that turned out wrong.
   passing assertions (the money is repaired; the decline stands) and moved the failure to what is
   actually missing and could be built: on the day of the correction the report should flag a
   decision taken on the balance that was withdrawn. It does not. 89 run, 1 failed by design.
+- **20:37** — `tools/alternatives.py`: a second model of the six days in about a hundred lines of Python,
+  sharing no code with the ledger. The review was right that nothing in the repository reproduced
+  the "if decided the other way" figures quoted in the documents; the script from 19:03 had never
+  been committed. This one reproduces the ledger's 466.02 and seven alternatives. It also showed
+  two things the documents had wrong: seven decisions move the final balance, not three, and
+  interest taken from each evening's balance is 0.83, not 0.84.
