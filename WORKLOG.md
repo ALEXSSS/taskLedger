@@ -78,3 +78,5 @@ and their reasons are written down as they were made, including the ones that tu
   on "a reported closing balance never changes"; kept that as a topic for the architecture note,
   it is a weaker statement about the same root cause. Tagged `known-failing`: the full suite shows
   76 run, 1 failed; with `-DexcludedGroups=known-failing` it is 75 run, 0 failed.
+- **19:55** — REJECTED.md: a verdict for each of the eight criteria (2, 6, 7, 8 refused), the reasoning with
+  the numbers, and twelve approaches dropped so far, each with the time it was dropped.
