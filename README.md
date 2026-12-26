@@ -14,7 +14,7 @@ macOS.
 ./mvnw test
 ```
 
-Replays the stream, prints the report and runs all 83 tests. **It ends with `Tests run: 83,
+Replays the stream, prints the report and runs all 85 tests. **It ends with `Tests run: 85,
 Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one failure is
 `KnownLimitationTest`, the deliberately failing test the brief asks for. Its message starts with
 `KNOWN LIMITATION, fails by design`.
@@ -23,7 +23,7 @@ Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one fai
 ./mvnw test -DexcludedGroups=known-failing
 ```
 
-The same suite without the deliberate failure: 82 tests, `BUILD SUCCESS`.
+The same suite without the deliberate failure: 84 tests, `BUILD SUCCESS`.
 
 ```bash
 ./mvnw -q compile exec:java
@@ -84,9 +84,9 @@ Errors and warnings
 | **Errors and warnings** | Rejected events, late arrivals and end-of-day problems. A declined authorization is a state, not an error. |
 
 A block is a snapshot of what was known at that close and is never rewritten. The **summary** at
-the end shows, per day, the balance that day `reported` against how the day stands `final`ly, every
-fee entry ever written, the interest accruals against the capitalised credit, and the two
-append-only lists in full: the journal of postings and the event log.
+the end shows, per day, the balance that day reported (`reported`) against how the day stands now
+(`final`), every fee entry ever written, the interest accruals against the capitalised credit,
+and the two append-only lists in full: the journal of postings and the event log.
 
 ## The six days
 

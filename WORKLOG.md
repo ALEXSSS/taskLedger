@@ -4,8 +4,9 @@ Times are local wall-clock (UTC+3) and were taken from the machine when the step
 output, file timestamps or commit times. Nothing here was reconstructed afterwards. Where only an
 approximate time exists it is marked `~`.
 
-The build was pair-driven with an AI coding assistant (Claude Code), which the brief permits. Decisions
-and their reasons are written down as they were made, including the ones that turned out wrong.
+The work was done with an AI coding assistant (Claude Code), as the brief permits: the assistant
+wrote and ran the code and the checks under instruction. Each entry records a step at the time it
+was taken, with the reasoning, including the steps that turned out wrong.
 
 ## 2026-12-26
 
@@ -20,7 +21,7 @@ and their reasons are written down as they were made, including the ones that tu
   treatments of the orphan settlement. The day-by-day numbers of the plan held. Two things did not:
   - the exact interest is 1.018, so summing six independently rounded accruals (1.03) overstates
     it by more than a fils. Switched to carrying the rounding remainder forward: 1.02.
-  - my argument against criterion 6 compared the account with a world in which E7 never happened,
+  - the argument against criterion 6 compared the account with a world in which E7 never happened,
     while the criterion talks about the state *before* E7. Rewrote the argument (see REJECTED.md).
 - **19:04** — Smoke-tested the toolchain on a throwaway copy: Kotlin 2.4.10 + JUnit 5 compile and
   run on JDK 26, and a test tagged `known-failing` can be excluded with `-DexcludedGroups`.
@@ -86,7 +87,7 @@ and their reasons are written down as they were made, including the ones that tu
 - **19:55** — NUMBERS.md with `NumbersTest` behind it. Halving the fee keeps the same three days charged
   and the same final balance (the fees are compensated anyway); halving the rate gives 0.51; a
   back-value limit or a fee look-back of half the window would both break on Day 2. Listed
-  separately the numbers I refused to invent: an FX rate for the fee on the BHD account, a hold
+  separately the numbers deliberately not invented: an FX rate for the fee on the BHD account, a hold
   expiry, a settlement tolerance, a back-value limit.
 - **19:55** — README: how to run (three commands), that the full suite is meant to end in one failure, and
   how to read a day block line by line. The Day 5 excerpt was checked line by line against the
@@ -100,11 +101,16 @@ and their reasons are written down as they were made, including the ones that tu
   "must not benefit from its own errors" standard turned out to support the decision to give fees
   back automatically; added that to AMBIGUITIES B5. Wording on unmatched settlements corrected in
   REJECTED.md: the issuer has to pay and has only a limited right to dispute.
-- **20:14** — Tried nine variations of the stream on a scratch copy to see whether the ledger does what I
-  would predict (no E9; E9 valued Day 6; E7 of 20.00; a hold of 250.01; E8 before E7; a Day 3
+- **20:14** — Tried nine variations of the stream on a scratch copy to see whether the ledger does what
+  was predicted for each (no E9; E9 valued Day 6; E7 of 20.00; a hold of 250.01; E8 before E7; a Day 3
   credit of 375.00; an event on Day 7; ...). Eight behaved as predicted. One did not: with E7
   valued Day 5 and its reversal left on Day 2, the ledger accepted the reversal and showed 620.00
   in Days 2 to 4 that was never there, plus 0.74 of interest on it. Fixed: a reversal may be
   valued on or after the entry it reverses, not before. Also: an event that arrives after Day 6
   was rejected correctly but appeared in no day's block; the summary now lists it. Tests added
   for both and for a split with two leftover fils. Suite: 83 run, 1 failed by design; 82 green.
+- **20:17** — Tightened "nothing is ever mutated". An event record's warnings and the lists inside a day
+  report were ordinary lists behind a read-only type, so a determined caller could cast and change
+  them. They are now read-only copies, with a test that tries. Also: two accounts may not share an
+  id. Reworded the header of this log to say plainly who did the typing. 85 run, 1 failed by
+  design; 84 green.

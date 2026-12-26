@@ -180,4 +180,29 @@ class LedgerTest {
         assertFailsWith<UnsupportedOperationException> { events.clear() }
         assertEquals(1, ledger.entries.size)
     }
+
+    @Test
+    fun `the lists inside a record or a day report cannot be altered either`() {
+        val ledger = newLedger()
+        ledger.submit(credit("E1", day = 2, amount = "10.00"))
+        val late = ledger.submit(credit("E2", day = 1, amount = "5.00"))
+        val report = ledger.closeDay()
+
+        @Suppress("UNCHECKED_CAST")
+        fun <T> List<T>.forced() = this as MutableList<T>
+        assertFailsWith<UnsupportedOperationException> { late.warnings.forced().clear() }
+        assertFailsWith<UnsupportedOperationException> { report.events.forced().clear() }
+        assertFailsWith<UnsupportedOperationException> { report.errors.forced().add("x") }
+        assertFailsWith<UnsupportedOperationException> { report.accounts.forced().clear() }
+        assertFailsWith<UnsupportedOperationException> { report.accounts.first().closings.forced().clear() }
+        assertFailsWith<UnsupportedOperationException> { ledger.accounts.forced().clear() }
+        assertEquals(listOf("late arrival: booked Day 1, received on Day 2"), late.warnings)
+    }
+
+    @Test
+    fun `two accounts cannot share an id`() {
+        assertFailsWith<IllegalArgumentException> {
+            Ledger(listOf(Account("ACC-001", Currency.AED), Account("ACC-001", Currency.BHD)))
+        }
+    }
 }

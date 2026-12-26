@@ -21,9 +21,16 @@ class LedgerConfig(
  * the journal and authorization states from the event log whenever they are asked for, so there is
  * no second copy of the truth that could drift.
  */
-class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfig()) {
+class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig()) {
+
+    /** The accounts this ledger keeps, in the order given. Fixed for the life of the ledger. */
+    val accounts: List<Account> = accounts.frozen()
 
     private val accountsById: Map<String, Account> = accounts.associateBy { it.id }
+
+    init {
+        require(accountsById.size == accounts.size) { "account ids must be unique" }
+    }
     private val eventLog = mutableListOf<EventRecord>()
     private val journal = mutableListOf<Entry>()
     private val dayReports = mutableListOf<DayReport>()
@@ -56,7 +63,7 @@ class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfi
         } catch (rejected: Rejected) {
             Decision(Outcome.REJECTED, rejected.reason)
         }
-        val record = EventRecord(eventLog.size + 1, event, today, decision.outcome, decision.detail, warnings)
+        val record = EventRecord(eventLog.size + 1, event, today, decision.outcome, decision.detail, warnings.frozen())
         eventLog += record
         return record
     }
@@ -91,15 +98,15 @@ class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfi
                 accountId = account.id,
                 currency = account.currency,
                 closingBeforeFees = closingBeforeFees,
-                feeEntries = feeEntries,
+                feeEntries = feeEntries.frozen(),
                 closingAfterFees = closingAfterFees,
-                accruals = accruals,
+                accruals = accruals.frozen(),
                 capitalised = capitalised,
                 closing = closings.last(),
                 activeHolds = activeHolds(account.id),
                 available = availableBalance(account.id),
-                closings = closings,
-                restated = restated,
+                closings = closings.frozen(),
+                restated = restated.frozen(),
             )
         }
         val known = authorizations()
@@ -107,7 +114,7 @@ class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfi
             val settlement = record.event as? Settlement
             settlement != null && record.outcome == Outcome.REJECTED && known.none { it.authId == settlement.authId }
         }
-        val report = DayReport(day, received, accountDays, known, unmatched, errors)
+        val report = DayReport(day, received.frozen(), accountDays.frozen(), known.frozen(), unmatched.frozen(), errors.frozen())
         dayReports += report
         today = day + 1
         return report
@@ -397,6 +404,9 @@ class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfi
 }
 
 private val FEE_KINDS = setOf(EntryKind.FEE, EntryKind.FEE_REVERSAL)
+
+/** A read-only copy: a record or a snapshot must not be alterable through a list it carries. */
+private fun <T> List<T>.frozen(): List<T> = Collections.unmodifiableList(ArrayList(this))
 
 private data class Decision(val outcome: Outcome, val detail: String)
 
