@@ -39,8 +39,8 @@ python3 tools/alternatives.py
 ```
 
 Optional, needs Python 3. A second model of the six days that shares no code with the ledger. It
-reproduces the ledger's final balance and prints what the balance would be if each open question
-of the brief were decided the other way (the figures quoted in AMBIGUITIES.md).
+reproduces the ledger's final balance and prints what the balance would be under each alternative
+reading of the brief that changes it (the figures quoted in AMBIGUITIES.md).
 
 ## Reading the output
 
@@ -150,7 +150,7 @@ delivered after the Day 6 event, and ends at 10.008.
 | `src/test/kotlin/ledger/AcceptanceCriteriaTest.kt` | One test per acceptance criterion, with its verdict |
 | `src/test/kotlin/ledger/KnownLimitationTest.kt` | The one test that fails on purpose, annotated |
 | `src/test/kotlin/ledger/*Test.kt` | Rules in isolation: money, journal, reversals, authorizations, fees, interest, constants |
-| `tools/alternatives.py` | An independent model of the six days: the final balance under each alternative reading of the brief |
+| `tools/alternatives.py` | An independent model of the six days: the final balance under the alternative readings that would change it |
 
 ## Documents
 

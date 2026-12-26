@@ -64,7 +64,8 @@ E9 is one entry: +620.00 valued Day 2. The three fees E7 caused are separate ent
 not touch them. What happens to them is the one thing the brief leaves open: its rule says when a
 fee is assessed and nothing about undoing one. The criterion fails whichever way that is decided.
 
-- **If an assessed fee is final,** the account ends 75.00 short for good. Balances do not return.
+- **If an assessed fee is final,** the account ends 75.10 short for good: the three fees, and
+  0.10 of interest they cost. Balances do not return.
 - **If a fee follows the restated balance,** which is what I built (AMBIGUITIES.md, B5), the
   figures do come back, but not by E9 and not "after E9". Right after E9 the balance is 390.00
   with three fees standing. They are compensated by three more entries that the end-of-day run
@@ -138,7 +139,8 @@ credit, and there is no remainder.
 
 ## Part 2 — Approaches abandoned
 
-In the order they were dropped. Times are from WORKLOG.md.
+Grouped by when they were dropped; times are from WORKLOG.md. Items 8 to 11 were considered and
+set aside at the plan review, before any code was written.
 
 1. **Summing six independently rounded daily accruals (plan, dropped 19:03).** The first plan had
    interest at 1.03. Computing the exact figure (1.018) showed that this overstates by more than
@@ -168,7 +170,7 @@ In the order they were dropped. Times are from WORKLOG.md.
    Day 6 balance and broke when capitalisation was added (466.02 instead of 465.00). They now
    read the balance after fees from the end-of-day report.
 8. **"A fee, once assessed, is final" (considered during plan review, not built).** Simpler: no
-   compensating entries. It leaves the customer 75.00 out of pocket for a debit the bank took
+   compensating entries. It leaves the customer 75.00 of fees out of pocket for a debit the bank took
    back in full, and leaves fees standing against days that are no longer overdrawn. Final
    balance would be 390.92 instead of 466.02.
 9. **"A day is assessed once, at its own close" (considered during plan review, not built).** No
@@ -184,8 +186,8 @@ In the order they were dropped. Times are from WORKLOG.md.
     kept, so it went into the architecture note instead.
 13. **Letting a reversal carry any value date (dropped 20:14).** While trying variations of the
     stream I valued E7 on Day 5 and left its reversal on Day 2. The ledger accepted it and showed
-    620.00 in Days 2 to 4 that had never been there, with 0.74 of interest on top. A reversal may
-    now be valued on or after the entry it reverses, not before.
+    620.00 in Days 2 to 4 that had never been there, with 0.74 of interest on top. From then on a
+    reversal valued before its original was refused; item 21 closes the other direction.
 
 The rest came out of an independent review of the finished code (20:37).
 
@@ -213,7 +215,7 @@ The rest came out of an independent review of the finished code (20:37).
     each figure. One figure was also wrong: interest frozen at each evening's balance is 0.83,
     not 0.84.
 
-And from a second reader who played the examiner (20:42):
+And from a second reader who played the examiner (20:45):
 
 21. **A reversal valued later than its original.** Item 13 closed one direction only. The other,
     still allowed, was the one that costs the customer: E9 valued Day 6 would have left all three

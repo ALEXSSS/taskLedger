@@ -56,7 +56,8 @@ first control I would add (task2/ARCHITECTURE.md).
 
 **A7. The value date of an authorization.**
 E3 and E8 carry one. A hold is not a ledger entry, so it has nothing to value. *Decision:*
-recorded with the event, used for nothing.
+checked like any other value date (inside the window, not after the booked day) and otherwise
+used for nothing.
 
 ## B. Overdraft fee
 

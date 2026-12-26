@@ -32,7 +32,7 @@ by searching the whole event log once for every authorization ever requested.
    calls `ledgerBalance`, a pass over the journal of every account, and `activeHolds`, which is
    that rebuild. A merchant is waiting for the answer.
 2. *The end-of-day run breaks next.* `closeDay` asks for the holds and the available balance of
-   every account, so it pays for the rebuild once per account. `runFees` adds its own scans, every
+   every account, so it pays for the rebuild twice per account. `runFees` adds its own scans, every
    day since Day 1 for every account, but they are the smaller term: the same 400 accounts with
    credits only close their six days in 0.13 s.
 
@@ -87,7 +87,7 @@ out for those days was wrong after the fact, twice.
   avoid a fee. Here anyone who can submit an event can do it, and the fee run gives a fee back
   after any back-valued credit, whoever asked for it and why.
 - *Monitoring.* Limits and transaction monitoring keyed on value date can be sidestepped. They
-  have to key on the day the entry was booked (`postedOn`).
+  have to key on the day the entry was actually posted (`postedOn`).
 
 **Regulatory surface.** I did not find a Central Bank of the UAE rule on the value dating of
 customer accounts as such. The exposure is indirect.

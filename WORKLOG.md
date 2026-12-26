@@ -171,3 +171,15 @@ was taken, with the reasoning, including the steps that turned out wrong.
   show the balance with interest in it instead of the one the fee was decided on. Read it right
   after the fee run instead; the existing last-day test now asserts it (-0.50). The brief's stream
   is not affected and the report is byte-identical. 88 run, 1 failed by design; 87 green.
+- **21:22** — A last read-through by a fresh reader, every document against the code and against `git log`.
+  No amount, day or verdict was wrong. It found statements that had gone stale or were inexact,
+  corrected in this commit: REJECTED still described the earlier, weaker reversal rule as current
+  and said 75.00 where the difference is 75.10 (fees plus the interest they cost); the
+  architecture note said the hold state is rebuilt once per account at a close (it is twice) and
+  called `postedOn` the booked day; AMBIGUITIES A7 said an authorization's value date is used for
+  nothing (it is validated); NUMBERS and README overstated what two tests and the script cover.
+  Corrections to this log, left as corrections rather than edits:
+  - 20:45: the suite went from 89 to 88 tests because that commit merged two reversal tests into
+    one. The stale class only explains why a non-clean build still showed 89.
+  - 20:37: the script has eight alternative cases; seven of them move the balance.
+  - two small wording commits, at 20:17 and 20:56, have no entry of their own.

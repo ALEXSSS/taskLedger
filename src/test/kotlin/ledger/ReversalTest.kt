@@ -8,7 +8,7 @@ class ReversalTest {
 
     /**
      * Day 5 is open and holds a debit back-valued to Day 2. The reversals below arrive on the same
-     * day, before any end-of-day run, so these tests see the reversal alone; what the fee run does
+     * day, before the Day 5 end-of-day run, so these tests see the reversal alone; what the fee run does
      * with an overdraft that survives the night is covered in FeeRunTest.
      */
     private fun ledgerWithBackValuedDebit(): Ledger {

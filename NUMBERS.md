@@ -59,15 +59,15 @@ Each of these would have been a constant with no source.
 
 These change no balance.
 
-- Report layout in `Report.kt`: line width 100, label column 40, amount column 12. Half of them
-  would wrap the longest lines.
+- Report layout in `Report.kt`: ruler width 100, label column 40, amount column 12. A few long
+  lines already run past the ruler; at half these widths most lines would.
 - Property test in `InterestTest`: 200 runs, fixed seed 20261226, amounts up to 5,000.00. The
   seed is fixed so that a failure can be reproduced. 200 is arbitrary: the whole test takes
   milliseconds, so there was no reason to halve it.
 
 ## 5. The numbers the replay produces
 
-For reference; each is asserted in `ReplayTest` or `AcceptanceCriteriaTest`.
+For reference; each is asserted in `ReplayTest`, `AcceptanceCriteriaTest` or `InterestTest`.
 
 | | Day 1 | Day 2 | Day 3 | Day 4 | Day 5 | Day 6 |
 |---|---|---|---|---|---|---|
