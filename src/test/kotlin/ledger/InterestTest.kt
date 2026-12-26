@@ -29,17 +29,22 @@ class InterestTest {
 
     @Test
     fun `rounding every day on its own would pay more than a fils too much`() {
-        // Closing balances 250, 250, 650, 465, 465, 465 at 0.04 % a day.
-        val exactFils = listOf(10.0, 10.0, 26.0, 18.6, 18.6, 18.6)
-        val roundedOneByOne = listOf(10, 10, 26, 19, 19, 19)
-
-        assertEquals(101.8, exactFils.sum(), 1e-9)
-        assertEquals(103, roundedOneByOne.sum(), "three days each round 18.6 up to 19")
-
         val ledger = newLedger()
         ledger.submitAll(aedEvents())
         ledger.closeRemainingDays()
-        assertEquals(102, ledger.interestSchedule(AED_ACCOUNT, 6).sumOf { it.minor }, "101.8 rounded once")
+        val credited = ledger.entries.single { it.kind == EntryKind.INTEREST }.amount.minor
+
+        // What each day earns, in ten-thousandths of a fils, read off the ledger's own closing balances.
+        val earned = (1..6).map { day ->
+            val closing = ledger.closingBalance(AED_ACCOUNT, day).minor - if (day == 6) credited else 0
+            if (closing > 0) closing * 4 else 0
+        }
+        assertEquals(listOf(100_000L, 100_000L, 260_000L, 186_000L, 186_000L, 186_000L), earned)
+        assertEquals(1_018_000L, earned.sum(), "the exact interest: 101.8 fils")
+
+        val roundedOneByOne = earned.sumOf { divideRoundHalfEven(it, 10_000) }
+        assertEquals(103, roundedOneByOne, "three days each round 18.6 up to 19: 1.03 for 1.018 of interest")
+        assertEquals(102, credited, "carried from day to day instead, it is 101.8 rounded once")
     }
 
     @Test

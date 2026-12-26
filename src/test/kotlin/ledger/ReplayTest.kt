@@ -142,6 +142,37 @@ class ReplayTest {
     }
 
     @Test
+    fun `each evening's interest figure is provisional and only the final six are capitalised`() {
+        val shownEachEvening = (1..6).map { aed(it).accruals.last().format() }
+        val final = ledger.interestSchedule(AED_ACCOUNT, 6).map { it.format() }
+
+        assertEquals(listOf("0.10", "0.10", "0.26", "0.19", "0.00", "0.19"), shownEachEvening)
+        assertEquals(listOf("0.10", "0.10", "0.26", "0.19", "0.18", "0.19"), final)
+        // The Day 5 run restates the accruals of Days 2 to 4 to nothing; the Day 6 run restates them back.
+        assertEquals(listOf(2, 3, 4), aed(5).accrualsRestated.map { it.day })
+        assertEquals(listOf(2, 3, 4, 5), aed(6).accrualsRestated.map { it.day })
+        assertEquals(aed("1.02"), aed(6).capitalised?.amount)
+    }
+
+    @Test
+    fun `sorting the stream by booked day changes what Day 5 shows but none of the final numbers`() {
+        val sorted = replay(Assignment.accounts, Assignment.events.sortedBy { it.bookedDay })
+
+        assertEquals(bhd("10.000"), sorted.reports.single { it.day == 5 }.accounts.single { it.accountId == BHD_ACCOUNT }.closing)
+        assertTrue(sorted.reports.all { report -> report.errors.none { "late arrival" in it } })
+        for (account in Assignment.accounts) {
+            assertEquals(
+                (1..6).map { ledger.closingBalance(account.id, it) },
+                (1..6).map { sorted.closingBalance(account.id, it) },
+                account.id,
+            )
+            assertEquals(ledger.interestSchedule(account.id, 6), sorted.interestSchedule(account.id, 6), account.id)
+        }
+        assertEquals(ledger.authorizations(), sorted.authorizations())
+        assertEquals(ledger.feeEntries().map { it.kind to it.valueDate }, sorted.feeEntries().map { it.kind to it.valueDate })
+    }
+
+    @Test
     fun `the printed report carries the lines a reader looks for`() {
         val text = renderReplay(ledger)
         val expectedLines = listOf(
@@ -155,7 +186,9 @@ class ReplayTest {
             "  Auth-B  DECLINED       asked for AED 90.00; no hold placed",
             "  Auth-Z  NOT ON RECORD  settlement E6 rejected; nothing posted",
             "  E10 warning: late arrival: booked Day 5, received on Day 6",
-            "           capitalised 1.02 (equal)",
+            "  Earlier accruals restated               Day 2  0.10 -> 0.00",
+            "  ACC-001 final accruals add up to 1.02; capitalised 1.02 (equal)",
+            "  ACC-002 final accruals add up to 0.008; capitalised 0.008 (equal)",
         )
         val lines = text.lines()
         for (expected in expectedLines) assertTrue(expected in lines, "missing line: $expected")

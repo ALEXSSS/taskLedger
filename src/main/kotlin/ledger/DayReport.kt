@@ -1,6 +1,6 @@
 package ledger
 
-/** An earlier day whose closing balance is no longer what the previous end-of-day run reported. */
+/** An earlier day whose figure is no longer what the previous end-of-day run reported for it. */
 data class Restatement(val day: Int, val reported: Money, val now: Money)
 
 /**
@@ -16,10 +16,17 @@ data class AccountDay(
     val feeEntries: List<Entry>,
     /** Closing ledger balance of the day once the fee run is done. */
     val closingAfterFees: Money,
-    /** Interest accrued for each of Day 1..day, as the balances stood at the end of this run. */
+    /**
+     * Interest accrued for each of Day 1..day, as the balances stood at the end of this run. Until
+     * the window closes these figures are provisional: they follow the balances when those are restated.
+     */
     val accruals: List<Money>,
+    /** Earlier days whose accrual moved since the previous run reported it. */
+    val accrualsRestated: List<Restatement>,
     /** The single interest credit; present only in the run that closes the window. */
     val capitalised: Entry?,
+    /** Fee entries written when the fees were looked at again after the interest credit; usually none. */
+    val feesAfterInterest: List<Entry>,
     /** Closing ledger balance at the very end of the run, capitalised interest included. */
     val closing: Money,
     /** Holds still in place at the close. */

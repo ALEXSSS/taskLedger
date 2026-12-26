@@ -67,14 +67,33 @@ class AuthorizationTest {
     }
 
     @Test
-    fun `an authorization does not see money that is not yet valued`() {
+    fun `a settlement cannot be valued before its authorization was approved`() {
+        // Valued Day 1, this debit would overdraw Days 1 and 2, before the customer had spent anything.
         val ledger = newLedger()
-        ledger.submit(credit("E1", day = 1, amount = "500.00", valueDate = 3))
-        val early = ledger.submit(authorization("E2", day = 2, authId = "Auth-A", amount = "100.00"))
-        val onValueDate = ledger.submit(authorization("E3", day = 3, authId = "Auth-C", amount = "100.00"))
+        ledger.submit(credit("E1", day = 3, amount = "500.00"))
+        ledger.submit(authorization("E2", day = 4, authId = "Auth-A", amount = "100.00"))
+        val entriesBefore = ledger.entries.size
+        val record = ledger.submit(Settlement("E3", 5, AED_ACCOUNT, "Auth-A", aed("100.00"), 1))
 
-        assertEquals(Outcome.DECLINED, early.outcome)
-        assertEquals(Outcome.APPROVED, onValueDate.outcome)
+        assertEquals(Outcome.REJECTED, record.outcome)
+        assertTrue("before its authorization, which was approved on Day 4" in record.detail, record.detail)
+        assertEquals(entriesBefore, ledger.entries.size)
+        assertEquals(AuthState.APPROVED, ledger.auth("Auth-A").state, "the hold is still there to be settled properly")
+        assertEquals(4, ledger.auth("Auth-A").decidedOn)
+
+        // Valued on the day of the authorization, or later, it goes through.
+        assertEquals(Outcome.POSTED, ledger.submit(Settlement("E4", 5, AED_ACCOUNT, "Auth-A", aed("100.00"), 4)).outcome)
+    }
+
+    @Test
+    fun `an approved hold that is never settled is still in place when the window closes`() {
+        // The brief's stream without E7 and its reversal: Auth-B is approved and nothing ever settles it.
+        val ledger = replay(Assignment.accounts, Assignment.events.filterNot { it.id == "E7" || it.id == "E9" })
+
+        assertEquals(AuthState.APPROVED, ledger.auth("Auth-B").state)
+        assertEquals(aed("90.00"), ledger.activeHolds(AED_ACCOUNT))
+        assertEquals(aed("466.02"), ledger.ledgerBalance(AED_ACCOUNT))
+        assertEquals(aed("376.02"), ledger.availableBalance(AED_ACCOUNT))
     }
 
     @Test

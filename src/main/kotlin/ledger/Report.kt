@@ -36,8 +36,17 @@ fun renderDay(report: DayReport): String = buildString {
             "Interest accrued to date",
             "${account.accruals.total(account.currency).format()}  = ${account.accruals.joinToString(" + ") { it.format() }}",
         )
+        if (account.accrualsRestated.isNotEmpty()) {
+            field(
+                "Earlier accruals restated",
+                account.accrualsRestated.map { "Day ${it.day}  ${it.reported.format()} -> ${it.now.format()}" },
+            )
+        }
         if (account.capitalised != null) {
             field("Interest capitalised", "${account.capitalised.amount.signed()}  (entry #${account.capitalised.seq})")
+            if (account.feesAfterInterest.isNotEmpty()) {
+                field("Fees looked at again after interest", account.feesAfterInterest.map { it.describeFee() })
+            }
             field("Closing ledger balance after interest", account.closing.format())
         }
         field("Active holds", account.activeHolds.format())
@@ -84,17 +93,22 @@ fun renderSummary(ledger: Ledger): String = buildString {
     }
 
     appendLine()
-    appendLine("Interest - daily accruals against the capitalised credit")
+    appendLine("Interest accrued by day")
+    appendLine("  reported = what that day's own run showed for that day, provisional until the window closes;")
+    appendLine("  final = the schedule on the restated balances, which is what gets capitalised")
+    appendLine("  " + "".padEnd(18) + days.joinToString("") { "Day $it".padStart(COLUMN) })
     for (account in ledger.accounts) {
-        val accruals = ledger.interestSchedule(account.id, ledger.config.lastDay)
-        val total = accruals.total(account.currency)
+        val reported = ledger.reports.map { report -> report.accounts.single { it.accountId == account.id }.accruals.last() }
+        val final = ledger.interestSchedule(account.id, ledger.config.lastDay)
+        val total = final.total(account.currency)
         val credited = ledger.entries
             .filter { it.accountId == account.id && it.kind == EntryKind.INTEREST }
             .map { it.amount }
             .total(account.currency)
         val verdict = if (total == credited) "equal" else "DIFFERENT"
-        appendLine("  ${account.id}  ${accruals.joinToString(" + ") { it.format() }} = ${total.format()}")
-        appendLine("  ${"".padEnd(account.id.length)}  capitalised ${credited.format()} ($verdict)")
+        appendLine("  " + "${account.id} reported".padEnd(18) + reported.joinToString("") { it.format().padStart(COLUMN) })
+        appendLine("  " + "${account.id} final".padEnd(18) + final.joinToString("") { it.format().padStart(COLUMN) })
+        appendLine("  ${account.id} final accruals add up to ${total.format()}; capitalised ${credited.format()} ($verdict)")
     }
 
     appendLine()

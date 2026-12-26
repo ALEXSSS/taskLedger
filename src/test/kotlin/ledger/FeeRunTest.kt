@@ -143,6 +143,46 @@ class FeeRunTest {
     }
 
     @Test
+    fun `fees that exist only because of an earlier fee are unwound together with it`() {
+        // With 375.00 instead of 400.00 on Day 3, Day 3 is at +5.00 before the Day 2 fee and at -20.00
+        // after it: overdrawn by the fee alone, so it is charged too.
+        val ledger = newLedger()
+        ledger.submitAll(aedEvents().map { if (it.id == "E4") credit("E4", day = 3, amount = "375.00") else it })
+        val dayFive = ledger.reports.single { it.day == 5 }.accounts.single { it.accountId == AED_ACCOUNT }
+        assertEquals(listOf(2, 3, 4, 5), dayFive.feeEntries.map { it.valueDate })
+        assertEquals(aed("-280.00"), dayFive.closingAfterFees)
+
+        val daySix = ledger.closeDay().accounts.single { it.accountId == AED_ACCOUNT }
+
+        assertEquals(listOf(2, 3, 4, 5), daySix.feeEntries.map { it.valueDate })
+        assertTrue(daySix.feeEntries.all { it.kind == EntryKind.FEE_REVERSAL })
+        assertTrue((1..6).all { ledger.netFee(AED_ACCOUNT, it).isZero }, "one run is enough: no fee is left standing")
+        assertEquals(aed("440.00"), daySix.closingAfterFees)
+    }
+
+    @Test
+    fun `a last-day fee does not stand if the interest credited that day lifts the day out of overdraft`() {
+        // Day 6 closes at -0.50 and is charged. Five days at 1,000.00 then earn 2.00, credited on Day 6
+        // and so part of the Day 6 closing balance: leaving the fee aside the day is at +1.50, not overdrawn.
+        val ledger = newLedger()
+        ledger.submit(credit("E1", day = 1, amount = "1000.00"))
+        ledger.submit(debit("E2", day = 6, amount = "1000.50"))
+        val report = ledger.closeDay().accounts.single { it.accountId == AED_ACCOUNT }
+
+        assertEquals(aed("-0.50"), report.closingBeforeFees)
+        assertEquals(listOf(EntryKind.FEE), report.feeEntries.map { it.kind })
+        assertEquals(aed("-25.50"), report.closingAfterFees)
+        assertEquals(aed("2.00"), report.capitalised?.amount)
+        assertEquals(listOf(EntryKind.FEE_REVERSAL), report.feesAfterInterest.map { it.kind })
+        assertEquals(aed("1.50"), report.closing)
+        assertTrue(ledger.netFee(AED_ACCOUNT, 6).isZero)
+        assertEquals(
+            listOf(EntryKind.FEE, EntryKind.INTEREST, EntryKind.FEE_REVERSAL),
+            ledger.entries.filter { it.postedOn == 6 && it.sourceEventId == null }.map { it.kind },
+        )
+    }
+
+    @Test
     fun `an overdrawn account in a currency with no defined fee is reported once per day, not charged`() {
         val ledger = newLedger()
         ledger.submit(Debit("E1", 1, BHD_ACCOUNT, bhd("1.000"), 1))

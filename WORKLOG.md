@@ -1,8 +1,10 @@
 # WORKLOG
 
-Times are local wall-clock (UTC+3) and were taken from the machine when the step happened: `date`
-output, file timestamps or commit times. Nothing here was reconstructed afterwards. Where only an
-approximate time exists it is marked `~`.
+Times are local wall-clock (UTC+3) and come from the machine: `date` output, file timestamps or
+commit times. The entries up to 19:34 were written at 19:35, when this file was created, from the
+file timestamps of the steps they describe. Every later entry was written at the time it shows.
+At 20:17 three earlier entries were reworded from the first person to neutral wording; no fact
+and no time was changed.
 
 The work was done with an AI coding assistant (Claude Code), as the brief permits: the assistant
 wrote and ran the code and the checks under instruction. Each entry records a step at the time it
@@ -114,3 +116,18 @@ was taken, with the reasoning, including the steps that turned out wrong.
   them. They are now read-only copies, with a test that tries. Also: two accounts may not share an
   id. Reworded the header of this log to say plainly who did the typing. 85 run, 1 failed by
   design; 84 green.
+- **20:37** — An independent review of the finished code came back (a second reader, given the brief and the
+  repository and asked to decide the eight criteria and replay the six days before opening any of
+  the documents). Its verdicts and its day-by-day numbers match to the fils. It found four real
+  defects, all fixed now:
+  - the clock moved before an event was validated, so one stray event stamped "Day 7" closed all
+    six days and capitalised interest before being rejected. Events are now checked for form
+    first; a malformed one is recorded and changes nothing;
+  - forward value dates were accepted, and a debit booked today but valued later was invisible to
+    an authorization in between. The brief has none, so they are refused;
+  - a settlement could be valued before its authorization (the same mistake as the reversal fixed
+    at 20:14);
+  - on the last day the fee run never saw the interest credit valued that day, so a day that
+    closed at +1.50 could keep its fee. The fees are looked at once more after the credit.
+  The report now shows interest restatements the way it shows balance restatements, and prints
+  each evening's provisional accrual next to the final schedule. 88 green.

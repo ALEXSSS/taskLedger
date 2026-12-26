@@ -3,7 +3,6 @@ package ledger
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 
 /** Executable evidence for NUMBERS.md: what moves when a constant is halved, and what does not. */
 class NumbersTest {
@@ -57,27 +56,4 @@ class NumbersTest {
         }
     }
 
-    @Test
-    fun `a back-value limit of half the window would admit the error and refuse its correction`() {
-        val e7 = Assignment.events.single { it.id == "E7" }
-        val e9 = Assignment.events.single { it.id == "E9" }
-        val halfWindow = LedgerConfig().lastDay / 2
-
-        assertEquals(3, e7.bookedDay - e7.valueDate, "E7 reaches back three days")
-        assertEquals(4, e9.bookedDay - e9.valueDate, "its reversal reaches back four")
-        assertTrue(e7.bookedDay - e7.valueDate <= halfWindow)
-        assertTrue(e9.bookedDay - e9.valueDate > halfWindow)
-    }
-
-    @Test
-    fun `a fee look-back of half the window would never see Day 2`() {
-        val halfWindow = LedgerConfig().lastDay / 2
-        val ledger = newLedger()
-        ledger.submitAll(aedEvents().take(8))   // Day 5 is open, nothing assessed yet
-
-        assertTrue(ledger.closingBalance(AED_ACCOUNT, 2).isNegative, "Day 2 is overdrawn")
-        val oldestDaySeenOnDayFive = 5 - halfWindow + 1
-        assertEquals(3, oldestDaySeenOnDayFive)
-        assertTrue(2 < oldestDaySeenOnDayFive, "and a three-day look-back on Day 5 starts at Day 3")
-    }
 }

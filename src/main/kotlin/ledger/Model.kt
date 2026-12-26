@@ -144,4 +144,6 @@ data class AuthView(
     val amount: Money,
     /** The amount it was settled for, once it is settled. */
     val settled: Money?,
+    /** The processing day on which the ledger took the decision. */
+    val decidedOn: Int,
 )
