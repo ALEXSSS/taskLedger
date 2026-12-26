@@ -111,8 +111,8 @@ credit, and there is no remainder.
   I read it as "no approved authorization on record"; the ledger is stricter than the criterion
   and also refuses to settle an authorization that was declined or is already settled. Second,
   the real world: card schemes do let a merchant present a transaction that was never authorized
-  online, and the issuer normally has to post it and dispute it afterwards. Had the brief meant
-  that, E6 would take 180.00 and Day 4 would close at 285.00.
+  online, and the issuer normally has to pay it, with only a limited right to dispute it
+  afterwards. Had the brief meant that, E6 would take 180.00 and Day 4 would close at 285.00.
 - **Criterion 5.** Correct as a rule and tested on a stream without E7, where Auth-B is approved:
   the ledger balance stays 465.00 and the available balance drops to 375.00. In the stream as
   given the "if" is false. E7 arrives first on Day 5, the available balance is −155.00, and

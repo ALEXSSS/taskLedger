@@ -76,7 +76,9 @@ The brief says when a fee is assessed, never when it is undone. Options: an asse
 final; or the fee follows the restated balance. *Decision:* the fee follows the balance. The
 end-of-day run posts a `FEE_REVERSAL` for a day that is no longer negative. Fees are derived from
 value-dated balances, and a back-valued correction exists precisely so that the customer is
-treated as if the error had not happened. Under "final" ACC-001 ends at 390.92.
+treated as if the error had not happened. It is also what the UAE consumer-protection standards
+ask of a bank that made the error: return what it cost the customer at once, without waiting for
+a claim. Under "final" ACC-001 ends at 390.92.
 
 **B6. When is the fee given back?**
 *Decision:* at the end of the day, like every fee decision, not at the moment the correcting
@@ -163,7 +165,7 @@ closes the authorization and releases the whole hold.
 is honoured even if the account has gone negative since.
 
 **D7. A settlement that names an authorization the ledger has never seen (E6, Auth-Z).**
-Reject it, or post it as a forced debit the way a card issuer usually must? *Decision:* reject,
+Reject it, or post it as a forced debit, as a card issuer normally has to? *Decision:* reject,
 as criterion 4 says; nothing is posted. "Not present in the ledger" is read as "no approved
 authorization on record", so a declined or already settled authorization cannot be settled
 either. A forced debit would put Day 4 at 285.00 and ACC-001 at 285.80 after Day 6.

@@ -91,3 +91,12 @@ and their reasons are written down as they were made, including the ones that tu
 - **19:55** — README: how to run (three commands), that the full suite is meant to end in one failure, and
   how to read a day block line by line. The Day 5 excerpt was checked line by line against the
   program's real output. Suite: 81 run, 1 failed by design; 80 green without the tag.
+- **20:05** — Part 2, `task2/ARCHITECTURE.md`. Every statement about the code was checked against the code
+  (two were wrong in the first draft: "interest of four days" and a second settlement "stranding"
+  a hold that is in fact already settled). The UAE points were checked against the Central Bank
+  rulebook texts before being written down: Consumer Protection Regulation 5.2.2.4 and Standards
+  2.1.1.37, 2.1.2.9, 5.1.1.38-40, 6.1.6.1, 8.1.3.7. Dropped as not verifiable: any rule on value
+  dating itself (none found), fixed day counts for card holds, a fee cap for overdrafts. The
+  "must not benefit from its own errors" standard turned out to support the decision to give fees
+  back automatically; added that to AMBIGUITIES B5. Wording on unmatched settlements corrected in
+  REJECTED.md: the issuer has to pay and has only a limited right to dispute.
