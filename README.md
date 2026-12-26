@@ -2,7 +2,8 @@
 
 An in-memory account ledger that replays a six-day event stream for two accounts (AED and BHD) and
 prints, for every day, the closing ledger balance, the overdraft fees assessed, the state of every
-authorization and the errors. Kotlin, no framework, no persistence; the only dependency is JUnit.
+authorization and the errors. Kotlin, no framework, no persistence; the only dependencies are the
+Kotlin standard library and, for the tests, JUnit.
 
 ## Run it
 
