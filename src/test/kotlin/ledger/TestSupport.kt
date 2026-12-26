@@ -15,3 +15,9 @@ fun debit(id: String, day: Int, amount: String, valueDate: Int = day): Debit =
 
 fun reversal(id: String, day: Int, of: String, valueDate: Int = day): Reversal =
     Reversal(id, day, AED_ACCOUNT, of, valueDate)
+
+fun authorization(id: String, day: Int, authId: String, amount: String): Authorization =
+    Authorization(id, day, AED_ACCOUNT, authId, aed(amount), day)
+
+fun settlement(id: String, day: Int, authId: String, amount: String): Settlement =
+    Settlement(id, day, AED_ACCOUNT, authId, aed(amount), day)

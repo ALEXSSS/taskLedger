@@ -12,8 +12,9 @@ class LedgerConfig(
  * The ledger core.
  *
  * The only state it keeps is two append-only lists: the event log (everything that arrived, with the
- * decision taken) and the journal (the postings). Every balance is computed from the journal when it
- * is asked for, so there is no second copy of the truth that could drift.
+ * decision taken) and the journal (the postings). Balances are computed from the journal and
+ * authorization states from the event log whenever they are asked for, so there is no second copy
+ * of the truth that could drift.
  */
 class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig()) {
 
@@ -79,6 +80,30 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
     /** The ledger balance right now: the closing balance of the day being processed. */
     fun ledgerBalance(accountId: String): Money = closingBalance(accountId, today)
 
+    /** Every authorization the ledger has decided, with its current state read off the event log. */
+    fun authorizations(): List<AuthView> =
+        eventLog.filter { it.event is Authorization && it.outcome != Outcome.REJECTED }.map { record ->
+            val request = record.event as Authorization
+            val settlement = eventLog
+                .firstOrNull { it.outcome == Outcome.POSTED && (it.event as? Settlement)?.authId == request.authId }
+                ?.event as Settlement?
+            val state = when {
+                record.outcome == Outcome.DECLINED -> AuthState.DECLINED
+                settlement != null -> AuthState.SETTLED
+                else -> AuthState.APPROVED
+            }
+            AuthView(request.authId, request.accountId, state, request.amount, settlement?.amount)
+        }
+
+    /** The sum of holds that are approved and not yet settled. */
+    fun activeHolds(accountId: String): Money =
+        authorizations().filter { it.accountId == accountId && it.state == AuthState.APPROVED }
+            .map { it.amount }
+            .total(account(accountId).currency)
+
+    /** What the customer can still spend: the ledger balance minus the active holds. */
+    fun availableBalance(accountId: String): Money = ledgerBalance(accountId) - activeHolds(accountId)
+
     private fun account(accountId: String): Account =
         accounts[accountId] ?: throw IllegalArgumentException("unknown account $accountId")
 
@@ -96,6 +121,8 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
         return when (event) {
             is Credit -> credit(account, event)
             is Debit -> debit(account, event)
+            is Authorization -> authorize(account, event)
+            is Settlement -> settle(account, event)
             is Reversal -> reverse(account, event)
         }
     }
@@ -121,6 +148,54 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
         ensureAmount(account, event.amount)
         post(account, EntryKind.DEBIT, -event.amount, event.valueDate, event.id)
         return Decision(Outcome.POSTED, "debited ${event.amount.format()}" + valueNote(event.valueDate))
+    }
+
+    /**
+     * Approved only if the available balance stays at or above zero once the hold is applied. The
+     * decision is taken once, on what the ledger knows at that moment, and is never revisited: the
+     * merchant has already been given the answer.
+     */
+    private fun authorize(account: Account, event: Authorization): Decision {
+        ensureAmount(account, event.amount)
+        ensure(eventLog.none { it.outcome != Outcome.REJECTED && (it.event as? Authorization)?.authId == event.authId }) {
+            "authorization id ${event.authId} is already on record"
+        }
+        val ledgerNow = ledgerBalance(account.id)
+        val holds = activeHolds(account.id)
+        val after = ledgerNow - holds - event.amount
+        val sum = "ledger ${ledgerNow.format()} - holds ${holds.format()} - this hold ${event.amount.format()} = ${after.format()}"
+        return if (after.isNegative) {
+            Decision(Outcome.DECLINED, "$sum, below zero")
+        } else {
+            Decision(Outcome.APPROVED, "$sum, not below zero")
+        }
+    }
+
+    /**
+     * A settlement turns an approved hold into a real debit and releases the hold. Without an
+     * approved, unsettled hold there is nothing to settle: the event is rejected and no money leaves
+     * the account. It is not checked against the balance, because the funds were reserved when the
+     * authorization was approved.
+     */
+    private fun settle(account: Account, event: Settlement): Decision {
+        ensureAmount(account, event.amount)
+        val authorization = authorizations().firstOrNull { it.authId == event.authId }
+            ?: reject("no authorization ${event.authId} on record; nothing is posted and the funds stay in the account")
+        ensure(authorization.accountId == account.id) { "authorization ${event.authId} belongs to another account" }
+        ensure(authorization.state != AuthState.DECLINED) {
+            "authorization ${event.authId} was declined; there is no hold to settle"
+        }
+        ensure(authorization.state != AuthState.SETTLED) { "authorization ${event.authId} is already settled" }
+        ensure(event.amount <= authorization.amount) {
+            "settlement of ${event.amount.format()} exceeds the hold of ${authorization.amount.format()}"
+        }
+        post(account, EntryKind.SETTLEMENT, -event.amount, event.valueDate, event.id)
+        val released = authorization.amount - event.amount
+        return Decision(
+            Outcome.POSTED,
+            "settled ${event.amount.format()} against the hold of ${authorization.amount.format()}; " +
+                "${released.format()} released" + valueNote(event.valueDate),
+        )
     }
 
     /** Posts the opposite of every entry the target event wrote. Nothing is removed. */

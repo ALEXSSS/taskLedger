@@ -39,3 +39,9 @@ and their reasons are written down as they were made, including the ones that tu
   opposite of each original entry and links to it. An event booked on an earlier day than the
   clock is taken with a late-arrival warning rather than refused: the stream itself contains one.
   24 tests green.
+- **19:40** — Authorizations and settlements. A hold is not a ledger entry: it only lowers the available
+  balance. The state of an authorization (approved / declined / settled) is read off the event
+  log instead of being kept in a mutable table, which was the first idea; a derived state cannot
+  disagree with the log. Decisions: hold equal to the available balance is approved (rule says
+  "at or above zero"); a settlement needs an approved, unsettled hold on the same account, may
+  not exceed it, releases all of it, and is not checked against the balance. 38 tests green.
