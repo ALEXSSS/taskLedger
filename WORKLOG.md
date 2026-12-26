@@ -29,3 +29,7 @@ and their reasons are written down as they were made, including the ones that tu
   main class that does not exist.
 - **19:34** — `git init`. Added the Maven wrapper so the suite runs with nothing but a JDK, fixed
   the `exec` main class, removed the IDE hello-world, and kept the brief itself out of the repository.
+- **19:36** — `Money`: amounts are whole numbers of minor units (fils) per currency, so nothing can be stored
+  at a precision its currency does not have. The first plan said `BigDecimal`; dropped before
+  writing any code because scale-sensitive equality (`1.0 != 1.00`) is a trap that integers do not
+  have. Inputs with too many decimals are refused, not rounded. Split and half-even division tested.
