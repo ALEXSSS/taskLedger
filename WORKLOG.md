@@ -131,3 +131,9 @@ was taken, with the reasoning, including the steps that turned out wrong.
     closed at +1.50 could keep its fee. The fees are looked at once more after the credit.
   The report now shows interest restatements the way it shows balance restatements, and prints
   each evening's provisional accrual next to the final schedule. 88 green.
+- **20:37** — The failing test, second version. The review pointed out that the first one asserted Auth-B
+  should end up approved while its own comment said that must never be made true: a test that
+  cannot pass without doing something wrong says nothing about the design. Kept the two facts as
+  passing assertions (the money is repaired; the decline stands) and moved the failure to what is
+  actually missing and could be built: on the day of the correction the report should flag a
+  decision taken on the balance that was withdrawn. It does not. 89 run, 1 failed by design.
