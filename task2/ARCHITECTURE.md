@@ -37,8 +37,9 @@ survive growth.
 **The cheapest structural change: a period close with a checkpoint.** At a cut-off, append one
 record per account holding what the scans would otherwise recompute: the closing balance of day
 P, whether a fee stands, the exact interest numerator carried forward (the integer
-`interestSchedule` already keeps) and the open holds. Add one validation in `decide`: an entry
-valued on or before P is refused, or sent down a controlled correction path. Every scan then
+`interestSchedule` already keeps) and the open holds. Add one validation in `wellFormed`, where
+events are checked before they can change anything: an entry valued on or before P is refused, or
+sent down a controlled correction path. Every scan then
 starts at the checkpoint, the work of a close is bounded by the open period, and everything
 before P can go to cold storage.
 
@@ -97,8 +98,8 @@ before the last closed period (the checkpoint of section 1) or more than a set n
 days back. Anything older goes through a correction path under dual control: a second person
 approves it, with a reason code and an impact report listing the days, fees, interest and
 authorization decisions it would change. It is the same rule that bounds the scans of section 1,
-which is why I would build it first. One validation in `decide` turns unlimited restatement of
-the past into a rare, approved and explained event.
+which is why I would build it first. One validation in `wellFormed` turns unlimited restatement
+of the past into a rare, approved and explained event.
 
 ## 3. Authorization lifecycle
 
@@ -111,7 +112,7 @@ released. These are all the other ways it can end.
 |---|---|---|
 | **Declined at request.** The hold would take the available balance below zero. No hold, no entry, and the decision is final. | Insufficient funds at the till. | Final, never re-decided, recorded with its arithmetic (done). In addition: when a later correction shows the balance was wrong, as with Auth-B, list the decline for follow-up. The model does not. |
 | **Rejected before any decision.** Duplicate authorization id, wrong currency, unknown account, amount not positive. It never becomes an authorization. | A network retry or replay; a malformed message. | A duplicate must receive the *original* answer, not an error. The model returns an error. |
-| **Approved, and nothing ever arrives.** The hold stays for ever; at the end of the window it is simply still open. | An abandoned purchase; a hotel or car-hire pre-authorization; a merchant that never ships. | Expire the hold after a period set by transaction type, by appending a release record. A settlement that arrives after expiry is still posted, and flagged. |
+| **Approved, and nothing ever arrives.** The hold stays for ever; at the end of the window it is simply still open. The same happens if its settlement arrived first and was refused as unmatched. | An abandoned purchase; a hotel or car-hire pre-authorization; a merchant that never ships; messages delivered out of order. | Expire the hold after a period set by transaction type, by appending a release record. A settlement that arrives after expiry is still posted, and flagged. |
 | **Approved, a settlement arrives and is refused.** It is above the hold, or names another account. The settlement is rejected, the authorization stays approved and the hold is stranded. | A tip or fuel adjustment; a currency conversion difference; a clearing record routed to the wrong account. | Do not strand the hold. Accept within a defined tolerance, or post and dispute the excess, and release the hold either way. |
 
 Two things the model cannot express at all. A hold cannot be *cancelled*: there is no event by
@@ -127,7 +128,7 @@ to dispute it afterwards.
 | In memory, single-threaded intake. | The brief excludes persistence. | A crash loses the ledger. Two concurrent authorizations on one account can both pass the balance check. |
 | Scans instead of indexes or running balances. | No second copy of state to keep in step; easy to verify. | Authorization latency and batch duration (section 1). |
 | No period close and no back-value limit. | The stream needs four days of reach. | Unlimited restatement of the past (section 2). |
-| Days are integers. | The brief counts days. | No time zones, cut-offs or business calendar; value dates on non-business days. |
+| Days are integers, and nothing can be valued after the day it is booked. | The brief counts days and has no forward-valued event. | No time zones, cut-offs or business calendar; value dates on non-business days; no post-dated entries. |
 | Decisions are neither revisited nor *flagged* when the balance behind them is restated. | Revisiting is wrong. Flagging needs a notion of "decisions affected". | Harm to a customer that nobody sees. This is the failing test. |
 | No hold expiry, no cancellation, no tolerance; an unmatched settlement is rejected. | No such events in the stream, and each needs an invented number. | Stranded holds, merchant claims left unposted, non-compliance with scheme rules. |
 | Single-sided postings: a fee has no income leg, interest no expense leg. | The brief asks for account balances. | The books cannot be shown to balance; nothing to reconcile with a general ledger. |

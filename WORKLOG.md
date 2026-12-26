@@ -143,3 +143,11 @@ was taken, with the reasoning, including the steps that turned out wrong.
   been committed. This one reproduces the ledger's 466.02 and seven alternatives. It also showed
   two things the documents had wrong: seven decisions move the final balance, not three, and
   interest taken from each evening's balance is 0.83, not 0.84.
+- **20:37** — Documents brought in line with the review. REJECTED: criterion 6 is now argued as failing
+  whichever way the fee question is decided, with the strongest argument for it stated; criterion
+  2 names the one reading under which it would hold (a cap of one fee per run) and why I do not
+  take it; seven more dropped approaches. AMBIGUITIES: 47 points, all seven balance-moving
+  decisions tabulated, B1 no longer leans on a criterion I refuse, the clause numbers behind B5,
+  the cost of B6, the provisional evening figures in C4. NUMBERS: the "half of zero is zero"
+  answers replaced by the nearest real alternative. README: 89 tests, new report lines. This log:
+  the header now says which entries were written from file timestamps and that three were reworded.

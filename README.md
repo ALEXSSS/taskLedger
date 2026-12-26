@@ -15,7 +15,7 @@ macOS.
 ./mvnw test
 ```
 
-Replays the stream, prints the report and runs all 85 tests. **It ends with `Tests run: 85,
+Replays the stream, prints the report and runs all 89 tests. **It ends with `Tests run: 89,
 Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one failure is
 `KnownLimitationTest`, the deliberately failing test the brief asks for. Its message starts with
 `KNOWN LIMITATION, fails by design`.
@@ -24,7 +24,7 @@ Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one fai
 ./mvnw test -DexcludedGroups=known-failing
 ```
 
-The same suite without the deliberate failure: 84 tests, `BUILD SUCCESS`.
+The same suite without the deliberate failure: 88 tests, `BUILD SUCCESS`.
 
 ```bash
 ./mvnw -q compile exec:java
@@ -33,6 +33,14 @@ The same suite without the deliberate failure: 84 tests, `BUILD SUCCESS`.
 Prints only the day-by-day report, no test output.
 
 On Windows use `mvnw.cmd` in place of `./mvnw`.
+
+```bash
+python3 tools/alternatives.py
+```
+
+Optional, needs Python 3. A second model of the six days that shares no code with the ledger. It
+reproduces the ledger's final balance and prints what the balance would be if each open question
+of the brief were decided the other way (the figures quoted in AMBIGUITIES.md).
 
 ## Reading the output
 
@@ -59,6 +67,9 @@ ACC-001 (AED)
                                           Day 4  465.00 -> -205.00
   Interest accrued for Day 5              0.00
   Interest accrued to date                0.10  = 0.10 + 0.00 + 0.00 + 0.00 + 0.00
+  Earlier accruals restated               Day 2  0.10 -> 0.00
+                                          Day 3  0.26 -> 0.00
+                                          Day 4  0.19 -> 0.00
   Active holds                            0.00
   Available balance                       -230.00
 
@@ -73,12 +84,13 @@ Errors and warnings
 
 | Line | Meaning |
 |---|---|
-| **Events received** | The events the ledger received that day, in stream order, each with the decision taken and the arithmetic behind it. `POSTED` wrote ledger entries; `APPROVED` / `DECLINED` answer an authorization; `REJECTED` means the event was invalid and wrote nothing. |
+| **Events received** | The events the ledger received that day, in stream order, each with the decision taken and the arithmetic behind it. `POSTED` wrote ledger entries; `APPROVED` / `DECLINED` answer an authorization; `REJECTED` means the event was refused and wrote nothing. |
 | **Closing ledger balance before fees** | Everything valued on or before that day, before the end-of-day run assesses or gives back any fee. |
 | **Fee assessments** | What the fee run did tonight. The day shown is the day the fee is *for* (its value date), which can be earlier than today. A `+25.00` line is a fee given back by a compensating entry. |
 | **Closing ledger balance after fees** | The closing balance once the fee run is done. |
 | **Earlier days restated** | Days already closed whose closing balance is no longer what the previous report said, because something back-valued arrived. |
-| **Interest accrued …** | The interest schedule as known tonight. It follows the restated balances, so the figures for earlier days can change from one block to the next. |
+| **Interest accrued …** | The interest schedule as known tonight. It is provisional until Day 6: it follows the restated balances, so the figures for earlier days can change from one block to the next. |
+| **Earlier accruals restated** | The days whose accrual is no longer what the previous report said. |
 | **Interest capitalised**, **Closing ledger balance after interest** | Day 6 only: the single interest credit and the balance including it. |
 | **Active holds / Available balance** | Approved holds not yet settled, and the ledger balance minus those holds. |
 | **Authorization states** | Every authorization known so far. `NOT ON RECORD` marks a settlement that named an authorization the ledger never saw. |
@@ -86,8 +98,9 @@ Errors and warnings
 
 A block is a snapshot of what was known at that close and is never rewritten. The **summary** at
 the end shows, per day, the balance that day reported (`reported`) against how the day stands now
-(`final`), every fee entry ever written, the interest accruals against the capitalised credit,
-and the two append-only lists in full: the journal of postings and the event log.
+(`final`), every fee entry ever written, the same two rows for interest (the `final` row is what
+is capitalised), and the two append-only lists in full: the journal of postings and the event
+log.
 
 ## The six days
 
@@ -111,10 +124,13 @@ delivered after the Day 6 event, and ends at 10.008.
 - **Everything else is computed from those lists.** A closing balance is the sum of the entries
   valued on or before that day, so a back-valued entry restates past days without touching a
   record. The state of an authorization is read off the event log.
-- **The end of a day runs three steps in order.** The fee run looks at every day so far, oldest
+- **An event is checked for form before anything else.** A malformed event is recorded as
+  rejected and has no other effect; it cannot even move the clock.
+- **The end of a day runs in a fixed order.** The fee run looks at every day so far, oldest
   first, and assesses or gives back a fee so that a fee stands exactly where the restated balance
   is negative. Interest is then accrued on the balances the fee run leaves. On Day 6 the accruals
-  are credited as one entry.
+  are credited as one entry, and the fees are looked at once more, because that credit belongs to
+  the Day 6 balance.
 - **Authorizations are decided once.** A hold is approved if ledger balance minus active holds
   minus the new hold is not below zero. The decision is never revisited, whatever is restated
   later.
@@ -133,6 +149,7 @@ delivered after the Day 6 event, and ends at 10.008.
 | `src/test/kotlin/ledger/AcceptanceCriteriaTest.kt` | One test per acceptance criterion, with its verdict |
 | `src/test/kotlin/ledger/KnownLimitationTest.kt` | The one test that fails on purpose, annotated |
 | `src/test/kotlin/ledger/*Test.kt` | Rules in isolation: money, journal, reversals, authorizations, fees, interest, constants |
+| `tools/alternatives.py` | An independent model of the six days: the final balance under each alternative reading of the brief |
 
 ## Documents
 
