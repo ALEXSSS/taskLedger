@@ -61,6 +61,19 @@
                 <configuration>
                     <mainClass>ledger.MainKt</mainClass>
                 </configuration>
+                <executions>
+                    <!-- ./mvnw -q test-compile exec:java@scale prints the timings quoted in task2/ARCHITECTURE.md -->
+                    <execution>
+                        <id>scale</id>
+                        <goals>
+                            <goal>java</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>ledger.ScaleProbeKt</mainClass>
+                            <classpathScope>test</classpathScope>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

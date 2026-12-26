@@ -25,7 +25,7 @@ def round_half_even(x):
 
 
 def replay(fees="follow", fee_valued="day_it_is_for", fee_cap_per_run=None, orphan="reject",
-           interest_on="restated", rounding="carry", last_day_earns=True):
+           interest_on="restated", rounding="carry", last_day_earns=True, reversal="accept"):
     """Returns (final balance in fils, list of (kind, for_day, posted_day))."""
     entries = []    # dicts: value, amount, fee_for (the day a fee or give-back belongs to, else None)
     fee_log = []
@@ -64,7 +64,7 @@ def replay(fees="follow", fee_valued="day_it_is_for", fee_cap_per_run=None, orph
         3: [(3, 40_000)],                                # E4
         4: [(4, -18_500)] + ([(4, -18_000)] if orphan == "post" else []),   # E5, and E6 if force-posted
         5: [(2, -62_000)],                               # E7, valued Day 2; E8 is a hold request
-        6: [(2, 62_000)],                                # E9, valued Day 2
+        6: [(2, 62_000)] if reversal == "accept" else [],   # E9, valued Day 2
     }
     for today in range(1, LAST_DAY + 1):
         for value, amount in stream[today]:
@@ -86,11 +86,13 @@ def money(fils):
 def fees_text(fee_log):
     charged = [str(day) for kind, day, _ in fee_log if kind == "fee"]
     back = sum(1 for kind, _, _ in fee_log if kind == "given back")
-    return f"for Days {', '.join(charged) or '-'}; {back} given back"
+    days = "Day" if len(charged) == 1 else "Days"
+    return f"for {days} {', '.join(charged) or '-'}; {back} given back"
 
 
 CASES = [
     ("as built", {}),
+    ("A6  a back-value limit of three days: E7 gets in, E9 is refused", {"reversal": "refuse"}),
     ("B1  a fee is valued on the day the run happens, not the day it is for", {"fee_valued": "run_day"}),
     ("B2  a day is assessed only at its own close, never again", {"fees": "own_close_only"}),
     ("B5  an assessed fee is final, never given back", {"fees": "final"}),
