@@ -33,3 +33,9 @@ and their reasons are written down as they were made, including the ones that tu
   at a precision its currency does not have. The first plan said `BigDecimal`; dropped before
   writing any code because scale-sensitive equality (`1.0 != 1.00`) is a trap that integers do not
   have. Inputs with too many decimals are refused, not rounded. Split and half-even division tested.
+- **19:39** — Journal and event log. Two append-only lists are the only state; every balance is computed
+  from the journal on request (`closingBalance(day)` = all entries valued on or before that day).
+  Rejected events are still recorded, with the reason, and write no entry. Reversal posts the
+  opposite of each original entry and links to it. An event booked on an earlier day than the
+  clock is taken with a late-arrival warning rather than refused: the stream itself contains one.
+  24 tests green.
