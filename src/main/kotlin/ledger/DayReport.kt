@@ -1,6 +1,12 @@
 package ledger
 
-/** What one end-of-day run saw and did for one account. A snapshot: later restatements do not change it. */
+/** An earlier day whose closing balance is no longer what the previous end-of-day run reported. */
+data class Restatement(val day: Int, val reported: Money, val now: Money)
+
+/**
+ * What one end-of-day run saw and did for one account. It is a snapshot taken at that moment: later
+ * restatements do not change it, they show up in the reports of the days that follow.
+ */
 data class AccountDay(
     val accountId: String,
     val currency: Currency,
@@ -16,11 +22,26 @@ data class AccountDay(
     val capitalised: Entry?,
     /** Closing ledger balance at the very end of the run, capitalised interest included. */
     val closing: Money,
+    /** Holds still in place at the close. */
+    val activeHolds: Money,
+    /** Closing ledger balance minus the active holds. */
+    val available: Money,
+    /** Closing balance of each of Day 1..day as known at the end of this run. */
+    val closings: List<Money>,
+    /** Earlier days whose closing balance moved since the previous run reported them. */
+    val restated: List<Restatement>,
 )
 
 /** What one end-of-day run saw and did. */
 data class DayReport(
     val day: Int,
+    /** The events received on this processing day, each with the decision taken. */
+    val events: List<EventRecord>,
     val accounts: List<AccountDay>,
+    /** Every authorization known at the close and where it stands. */
+    val authorizations: List<AuthView>,
+    /** Rejected settlements that named an authorization the ledger has never seen. */
+    val unmatchedSettlements: List<EventRecord>,
+    /** Rejected events, warnings and end-of-day problems of this day. */
     val errors: List<String>,
 )

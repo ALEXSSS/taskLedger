@@ -21,9 +21,9 @@ class LedgerConfig(
  * the journal and authorization states from the event log whenever they are asked for, so there is
  * no second copy of the truth that could drift.
  */
-class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig()) {
+class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfig()) {
 
-    private val accounts: Map<String, Account> = accounts.associateBy { it.id }
+    private val accountsById: Map<String, Account> = accounts.associateBy { it.id }
     private val eventLog = mutableListOf<EventRecord>()
     private val journal = mutableListOf<Entry>()
     private val dayReports = mutableListOf<DayReport>()
@@ -64,24 +64,50 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
     /**
      * Ends the day being processed. In this order: the fee run, the interest accruals on the balances
      * the fee run leaves behind and, on the last day only, the capitalisation of those accruals. It
-     * records what it saw and did, then moves the clock to the next day.
+     * records what it saw and did as a [DayReport], then moves the clock to the next day.
      */
     fun closeDay(): DayReport {
         check(today <= config.lastDay) { "every day of the window is already closed" }
         val day = today
+        val received = eventLog.filter { it.receivedOn == day }
         val errors = mutableListOf<String>()
-        val accountDays = accounts.values.map { account ->
+        for (record in received) {
+            if (record.outcome == Outcome.REJECTED) errors += "${record.event.id} rejected: ${record.detail}"
+            record.warnings.forEach { errors += "${record.event.id} warning: $it" }
+        }
+        val previous = dayReports.lastOrNull()
+        val accountDays = accounts.map { account ->
             val closingBeforeFees = closingBalance(account.id, day)
             val feeEntries = runFees(account, day, errors)
             val closingAfterFees = closingBalance(account.id, day)
             val accruals = interestSchedule(account.id, day)
             val capitalised = if (day == config.lastDay) capitalise(account, accruals) else null
+            val closings = (1..day).map { closingBalance(account.id, it) }
+            val reportedBefore = previous?.accounts?.single { it.accountId == account.id }?.closings.orEmpty()
+            val restated = reportedBefore.mapIndexedNotNull { index, reported ->
+                if (reported == closings[index]) null else Restatement(index + 1, reported, closings[index])
+            }
             AccountDay(
-                account.id, account.currency, closingBeforeFees, feeEntries, closingAfterFees,
-                accruals, capitalised, closingBalance(account.id, day),
+                accountId = account.id,
+                currency = account.currency,
+                closingBeforeFees = closingBeforeFees,
+                feeEntries = feeEntries,
+                closingAfterFees = closingAfterFees,
+                accruals = accruals,
+                capitalised = capitalised,
+                closing = closings.last(),
+                activeHolds = activeHolds(account.id),
+                available = availableBalance(account.id),
+                closings = closings,
+                restated = restated,
             )
         }
-        val report = DayReport(day, accountDays, errors)
+        val known = authorizations()
+        val unmatched = eventLog.filter { record ->
+            val settlement = record.event as? Settlement
+            settlement != null && record.outcome == Outcome.REJECTED && known.none { it.authId == settlement.authId }
+        }
+        val report = DayReport(day, received, accountDays, known, unmatched, errors)
         dayReports += report
         today = day + 1
         return report
@@ -220,7 +246,7 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
     fun availableBalance(accountId: String): Money = ledgerBalance(accountId) - activeHolds(accountId)
 
     private fun account(accountId: String): Account =
-        accounts[accountId] ?: throw IllegalArgumentException("unknown account $accountId")
+        accountsById[accountId] ?: throw IllegalArgumentException("unknown account $accountId")
 
     // --------------------------------------------------------------- decisions
 
@@ -228,7 +254,7 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
     private fun decide(event: Event): Decision {
         ensure(today <= config.lastDay) { "the Day 1..${config.lastDay} window is closed" }
         ensure(eventLog.none { it.event.id == event.id }) { "duplicate event id ${event.id}" }
-        val account = accounts[event.accountId] ?: reject("unknown account ${event.accountId}")
+        val account = accountsById[event.accountId] ?: reject("unknown account ${event.accountId}")
         ensure(event.bookedDay >= 1) { "booked day ${event.bookedDay} is before Day 1" }
         ensure(event.valueDate in 1..config.lastDay) {
             "value date Day ${event.valueDate} is outside the Day 1..${config.lastDay} window"
@@ -330,7 +356,7 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
             post(account, EntryKind.REVERSAL, -original.amount, event.valueDate, event.id, reversesSeq = original.seq)
         }
         val net = compensating.map { it.amount }.total(account.currency)
-        return Decision(Outcome.POSTED, "reversed ${event.reversesEventId}: ${net.format()}" + valueNote(event.valueDate))
+        return Decision(Outcome.POSTED, "reversed ${event.reversesEventId}: ${net.signed()}" + valueNote(event.valueDate))
     }
 
     private fun ensureAmount(account: Account, amount: Money) {

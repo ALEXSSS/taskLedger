@@ -1,0 +1,163 @@
+package ledger
+
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The brief's event stream, replayed in the order the brief lists it, against hand-calculated numbers. */
+class ReplayTest {
+
+    private val ledger = replay(Assignment.accounts, Assignment.events)
+
+    private fun aed(day: Int): AccountDay = ledger.reports[day - 1].accounts.single { it.accountId == AED_ACCOUNT }
+    private fun bhd(day: Int): AccountDay = ledger.reports[day - 1].accounts.single { it.accountId == BHD_ACCOUNT }
+
+    @Test
+    fun `replays the stream and prints the day-by-day report`() {
+        val text = renderReplay(ledger)
+        println(text)
+
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), ledger.reports.map { it.day })
+        for (day in 1..6) assertTrue("DAY $day - end of day" in text)
+        assertTrue("SUMMARY - after Day 6" in text)
+    }
+
+    @Test
+    fun `every event of the stream is on record with the decision taken`() {
+        assertEquals(
+            listOf(
+                "E1" to Outcome.POSTED, "E2" to Outcome.POSTED, "E3" to Outcome.APPROVED, "E4" to Outcome.POSTED,
+                "E5" to Outcome.POSTED, "E6" to Outcome.REJECTED, "E7" to Outcome.POSTED, "E8" to Outcome.DECLINED,
+                "E9" to Outcome.POSTED, "E10" to Outcome.POSTED,
+            ),
+            ledger.events.map { it.event.id to it.outcome },
+        )
+    }
+
+    @Test
+    fun `ACC-001 closes each day as calculated by hand`() {
+        //                      before fees | after fees | after interest
+        val expected = listOf(
+            listOf("250.00", "250.00", "250.00"),
+            listOf("250.00", "250.00", "250.00"),
+            listOf("650.00", "650.00", "650.00"),
+            listOf("465.00", "465.00", "465.00"),
+            listOf("-155.00", "-230.00", "-230.00"),
+            listOf("390.00", "465.00", "466.02"),
+        )
+        val actual = (1..6).map { day ->
+            aed(day).let { listOf(it.closingBeforeFees.format(), it.closingAfterFees.format(), it.closing.format()) }
+        }
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun `fees - none for four days, three on Day 5, the same three compensated on Day 6`() {
+        for (day in 1..4) assertTrue(aed(day).feeEntries.isEmpty(), "Day $day")
+        assertEquals(
+            listOf(Triple(EntryKind.FEE, 2, "-25.00"), Triple(EntryKind.FEE, 4, "-25.00"), Triple(EntryKind.FEE, 5, "-25.00")),
+            aed(5).feeEntries.map { Triple(it.kind, it.valueDate, it.amount.format()) },
+        )
+        assertEquals(
+            listOf(
+                Triple(EntryKind.FEE_REVERSAL, 2, "25.00"),
+                Triple(EntryKind.FEE_REVERSAL, 4, "25.00"),
+                Triple(EntryKind.FEE_REVERSAL, 5, "25.00"),
+            ),
+            aed(6).feeEntries.map { Triple(it.kind, it.valueDate, it.amount.format()) },
+        )
+        assertTrue((1..6).all { bhd(it).feeEntries.isEmpty() })
+    }
+
+    @Test
+    fun `earlier days are restated on Day 5 and restated back on Day 6`() {
+        fun AccountDay.moves() = restated.map { "Day ${it.day}: ${it.reported.format()} -> ${it.now.format()}" }
+
+        for (day in 1..4) assertTrue(aed(day).restated.isEmpty(), "Day $day")
+        assertEquals(
+            listOf("Day 2: 250.00 -> -395.00", "Day 3: 650.00 -> 5.00", "Day 4: 465.00 -> -205.00"),
+            aed(5).moves(),
+        )
+        assertEquals(
+            listOf("Day 2: -395.00 -> 250.00", "Day 3: 5.00 -> 650.00", "Day 4: -205.00 -> 465.00", "Day 5: -230.00 -> 465.00"),
+            aed(6).moves(),
+        )
+    }
+
+    @Test
+    fun `authorization states day by day`() {
+        fun states(day: Int) = ledger.reports[day - 1].authorizations.map { "${it.authId} ${it.state}" }
+
+        assertEquals(emptyList(), states(1))
+        assertEquals(listOf("Auth-A APPROVED"), states(2))
+        assertEquals(listOf("Auth-A APPROVED"), states(3))
+        assertEquals(listOf("Auth-A SETTLED"), states(4))
+        assertEquals(listOf("Auth-A SETTLED", "Auth-B DECLINED"), states(5))
+        assertEquals(listOf("Auth-A SETTLED", "Auth-B DECLINED"), states(6))
+        // Auth-Z never became an authorization; from Day 4 on it is listed as a rejected settlement.
+        assertEquals(
+            listOf(0, 0, 0, 1, 1, 1),
+            ledger.reports.map { report -> report.unmatchedSettlements.count { (it.event as Settlement).authId == "Auth-Z" } },
+        )
+    }
+
+    @Test
+    fun `holds and available balance day by day`() {
+        assertEquals(
+            listOf("0.00", "200.00", "200.00", "0.00", "0.00", "0.00"),
+            (1..6).map { aed(it).activeHolds.format() },
+        )
+        assertEquals(
+            listOf("250.00", "50.00", "450.00", "465.00", "-230.00", "466.02"),
+            (1..6).map { aed(it).available.format() },
+        )
+    }
+
+    @Test
+    fun `errors and warnings day by day`() {
+        assertEquals(
+            listOf(
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                listOf("E6 rejected: no authorization Auth-Z on record; nothing is posted and the funds stay in the account"),
+                emptyList(),
+                listOf("E10 warning: late arrival: booked Day 5, received on Day 6"),
+            ),
+            ledger.reports.map { it.errors },
+        )
+    }
+
+    @Test
+    fun `ACC-002 receives its credit late, is restated for Day 5 and earns two days of interest`() {
+        assertEquals(bhd("0.000"), bhd(5).closing, "on Day 5 itself nothing had arrived yet")
+        assertEquals(listOf(Restatement(5, bhd("0.000"), bhd("10.000"))), bhd(6).restated)
+        assertEquals(bhd("10.000"), bhd(6).closingAfterFees)
+        assertEquals(bhd("0.008"), bhd(6).capitalised?.amount)
+        assertEquals(bhd("10.008"), bhd(6).closing)
+        assertEquals(
+            listOf(bhd("3.333"), bhd("3.333"), bhd("3.334")),
+            ledger.entries.filter { it.sourceEventId == "E10" }.map { it.amount },
+        )
+    }
+
+    @Test
+    fun `the printed report carries the lines a reader looks for`() {
+        val text = renderReplay(ledger)
+        val expectedLines = listOf(
+            "  Closing ledger balance before fees      -155.00",
+            "  Fee assessments                         Day 2  -25.00  overdraft fee assessed (entry #6)",
+            "  Closing ledger balance after fees       -230.00",
+            "  Earlier days restated                   Day 2  250.00 -> -395.00",
+            "  Interest accrued to date                1.02  = 0.10 + 0.10 + 0.26 + 0.19 + 0.18 + 0.19",
+            "  Interest capitalised                    +1.02  (entry #16)",
+            "  Closing ledger balance after interest   466.02",
+            "  Auth-B  DECLINED       asked for AED 90.00; no hold placed",
+            "  Auth-Z  NOT ON RECORD  settlement E6 rejected; nothing posted",
+            "  E10 warning: late arrival: booked Day 5, received on Day 6",
+            "           capitalised 1.02 (equal)",
+        )
+        val lines = text.lines()
+        for (expected in expectedLines) assertTrue(expected in lines, "missing line: $expected")
+    }
+}

@@ -62,3 +62,9 @@ and their reasons are written down as they were made, including the ones that tu
   Considered and dropped: an append-only accrual journal with one record per day plus correction
   records on every restatement. More machinery for the same numbers, and the brief asks for one
   credit. Two fee tests had to stop reading the Day 6 balance after the interest credit. 57 green.
+- **19:48** — Replay and report. The stream is fed in the order the brief lists it, so E10 (booked Day 5)
+  really does arrive after E9 (Day 6) and shows up as a late arrival in the Day 6 block. Each
+  end-of-day run stores a snapshot (`DayReport`): balance before and after fees, fee entries,
+  days restated since the previous run, interest as known that day, holds, authorization states,
+  errors. The summary prints "reported" against "final" closings and both append-only lists in
+  full. First full run matched the hand calculation line for line. 67 tests green.
