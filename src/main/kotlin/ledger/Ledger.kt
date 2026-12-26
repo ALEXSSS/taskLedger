@@ -8,6 +8,9 @@ class LedgerConfig(
     val lastDay: Int = 6,
     /** The overdraft fee per currency. The brief defines it for AED only. */
     val overdraftFee: Map<Currency, Money> = mapOf(Currency.AED to aed("25.00")),
+    /** The daily interest rate as an exact fraction: 4 / 10,000 = 0.04 %. */
+    val dailyRateNumerator: Long = 4,
+    val dailyRateDenominator: Long = 10_000,
 )
 
 /**
@@ -59,8 +62,9 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
     }
 
     /**
-     * Ends the day being processed: runs the end-of-day fee run, records what it saw and did, and
-     * moves the clock to the next day.
+     * Ends the day being processed. In this order: the fee run, the interest accruals on the balances
+     * the fee run leaves behind and, on the last day only, the capitalisation of those accruals. It
+     * records what it saw and did, then moves the clock to the next day.
      */
     fun closeDay(): DayReport {
         check(today <= config.lastDay) { "every day of the window is already closed" }
@@ -69,7 +73,13 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
         val accountDays = accounts.values.map { account ->
             val closingBeforeFees = closingBalance(account.id, day)
             val feeEntries = runFees(account, day, errors)
-            AccountDay(account.id, account.currency, closingBeforeFees, feeEntries, closingBalance(account.id, day))
+            val closingAfterFees = closingBalance(account.id, day)
+            val accruals = interestSchedule(account.id, day)
+            val capitalised = if (day == config.lastDay) capitalise(account, accruals) else null
+            AccountDay(
+                account.id, account.currency, closingBeforeFees, feeEntries, closingAfterFees,
+                accruals, capitalised, closingBalance(account.id, day),
+            )
         }
         val report = DayReport(day, accountDays, errors)
         dayReports += report
@@ -120,6 +130,15 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
         return posted
     }
 
+    /**
+     * Credits the accrued interest as one entry at the end of the last day. The credit is the sum of
+     * the daily accruals by construction, so the two can never disagree.
+     */
+    private fun capitalise(account: Account, accruals: List<Money>): Entry? {
+        val total = accruals.total(account.currency)
+        return if (total.isPositive) post(account, EntryKind.INTEREST, total, config.lastDay, sourceEventId = null) else null
+    }
+
     // ----------------------------------------------------------------- queries
 
     /**
@@ -140,6 +159,39 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
      */
     fun netFee(accountId: String, day: Int): Money =
         journal.filter { it.accountId == accountId && it.valueDate == day && it.kind in FEE_KINDS }
+            .map { it.amount }
+            .total(account(accountId).currency)
+
+    /**
+     * Daily interest for Day 1..[upToDay], as the balances stand right now.
+     *
+     * A day earns rate x closing balance when that balance is positive, which is rarely a whole number
+     * of fils. Rounding each day on its own lets the errors pile up: the assignment stream would pay
+     * 1.03 for a true 1.018. Instead the exact running total is kept, and each day is given the
+     * difference between the rounded running total today and the rounded running total yesterday.
+     * Every accrual is a whole number of fils, the accruals add up to the true total rounded once,
+     * and no remainder is left to discard.
+     */
+    fun interestSchedule(accountId: String, upToDay: Int): List<Money> {
+        val currency = account(accountId).currency
+        var exactNumerator = 0L   // running sum of (positive closing balance in fils) x (rate numerator)
+        var alreadyAccrued = 0L   // fils given to the earlier days
+        return (1..upToDay).map { day ->
+            val base = interestBase(accountId, day)
+            if (base.isPositive) {
+                exactNumerator = Math.addExact(exactNumerator, Math.multiplyExact(base.minor, config.dailyRateNumerator))
+            }
+            val roundedTotal = divideRoundHalfEven(exactNumerator, config.dailyRateDenominator)
+            val accrual = roundedTotal - alreadyAccrued
+            alreadyAccrued = roundedTotal
+            Money(accrual, currency)
+        }
+    }
+
+    /** What a day earns interest on: its closing balance, not counting interest credited on that same day. */
+    private fun interestBase(accountId: String, day: Int): Money =
+        journal.filter { it.accountId == accountId && it.valueDate <= day }
+            .filterNot { it.kind == EntryKind.INTEREST && it.valueDate == day }
             .map { it.amount }
             .total(account(accountId).currency)
 

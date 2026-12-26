@@ -96,7 +96,7 @@ class FeeRunTest {
         val assessed = ledger.feeEntries()
         assertEquals(listOf(2, 4, 5), assessed.map { it.valueDate })
 
-        ledger.closeDay()                       // end of Day 6
+        val report = ledger.closeDay()          // end of Day 6
 
         val reversals = ledger.feeEntries().filter { it.kind == EntryKind.FEE_REVERSAL }
         assertEquals(listOf(2, 4, 5), reversals.map { it.valueDate })
@@ -105,9 +105,10 @@ class FeeRunTest {
         assertEquals(assessed, ledger.feeEntries().filter { it.kind == EntryKind.FEE }, "the assessed fees are still on record")
         assertTrue((1..6).all { ledger.netFee(AED_ACCOUNT, it).isZero })
         assertEquals(
-            listOf("250.00", "250.00", "650.00", "465.00", "465.00", "465.00"),
-            (1..6).map { ledger.closingBalance(AED_ACCOUNT, it).format() },
+            listOf("250.00", "250.00", "650.00", "465.00", "465.00"),
+            (1..5).map { ledger.closingBalance(AED_ACCOUNT, it).format() },
         )
+        assertEquals(aed("465.00"), report.accounts.single { it.accountId == AED_ACCOUNT }.closingAfterFees)
     }
 
     @Test
@@ -115,11 +116,15 @@ class FeeRunTest {
         val ledger = newLedger()
         ledger.submitAll(aedEvents().take(8))
         ledger.submit(reversal("E9", day = 6, of = "E7", valueDate = 6))
-        ledger.closeDay()
+        val report = ledger.closeDay()
 
         assertEquals(listOf(2, 4, 5), ledger.feeEntries().map { it.valueDate })
         assertTrue(ledger.feeEntries().none { it.kind == EntryKind.FEE_REVERSAL })
-        assertEquals(aed("390.00"), ledger.closingBalance(AED_ACCOUNT, 6), "465.00 less three fees")
+        assertEquals(
+            aed("390.00"),
+            report.accounts.single { it.accountId == AED_ACCOUNT }.closingAfterFees,
+            "465.00 less three fees",
+        )
     }
 
     @Test

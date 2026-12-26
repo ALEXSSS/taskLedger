@@ -10,6 +10,12 @@ data class AccountDay(
     val feeEntries: List<Entry>,
     /** Closing ledger balance of the day once the fee run is done. */
     val closingAfterFees: Money,
+    /** Interest accrued for each of Day 1..day, as the balances stood at the end of this run. */
+    val accruals: List<Money>,
+    /** The single interest credit; present only in the run that closes the window. */
+    val capitalised: Entry?,
+    /** Closing ledger balance at the very end of the run, capitalised interest included. */
+    val closing: Money,
 )
 
 /** What one end-of-day run saw and did. */

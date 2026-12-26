@@ -101,6 +101,9 @@ enum class EntryKind {
 
     /** Compensates a fee whose reason disappeared when the day's balance was restated. */
     FEE_REVERSAL,
+
+    /** The single credit that capitalises the accrued interest at the end of the window. */
+    INTEREST,
 }
 
 /**

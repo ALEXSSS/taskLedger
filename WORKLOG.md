@@ -54,3 +54,11 @@ and their reasons are written down as they were made, including the ones that tu
   fee appeared that the expectations (written before fees existed) did not have. The tests were
   wrong, not the code: moved those scenarios inside one day so they test the reversal and the
   settlement alone. 48 tests green.
+- **19:44** — Interest. The rate is the exact fraction 4/10,000. Accruals are not booked day by day: they
+  are a schedule derived from the value-dated balances (so a back-valued entry restates them the
+  same way it restates the balances), and the only ledger entry is the single credit at the end of
+  Day 6. The schedule keeps the exact running total and gives each day the difference between the
+  rounded total today and yesterday: 0.10, 0.10, 0.26, 0.19, 0.18, 0.19 = 1.02 for the stream.
+  Considered and dropped: an append-only accrual journal with one record per day plus correction
+  records on every restatement. More machinery for the same numbers, and the brief asks for one
+  credit. Two fee tests had to stop reading the Day 6 balance after the interest credit. 57 green.
