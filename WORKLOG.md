@@ -183,3 +183,8 @@ was taken, with the reasoning, including the steps that turned out wrong.
     one. The stale class only explains why a non-clean build still showed 89.
   - 20:37: the script has eight alternative cases; seven of them move the balance.
   - two small wording commits, at 20:17 and 20:56, have no entry of their own.
+- **21:50** — Before publishing: the author name and e-mail in all 25 commits were replaced with the GitHub
+  account's login and no-reply address, so that no other address goes public. Compared before
+  and after: every commit keeps its content, its message and both of its timestamps; only the
+  hashes differ. Nothing had been pushed before. Published at github.com/ALEXSSS/taskLedger with
+  this commit.
