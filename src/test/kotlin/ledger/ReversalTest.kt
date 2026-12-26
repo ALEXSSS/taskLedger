@@ -6,6 +6,11 @@ import kotlin.test.assertTrue
 
 class ReversalTest {
 
+    /**
+     * Day 5 is open and holds a debit back-valued to Day 2. The reversals below arrive on the same
+     * day, before any end-of-day run, so these tests see the reversal alone; what the fee run does
+     * with an overdraft that survives the night is covered in FeeRunTest.
+     */
     private fun ledgerWithBackValuedDebit(): Ledger {
         val ledger = newLedger()
         ledger.submit(credit("E1", day = 1, amount = "1200.00"))
@@ -17,7 +22,7 @@ class ReversalTest {
     @Test
     fun `a reversal posts the opposite entry and keeps the original`() {
         val ledger = ledgerWithBackValuedDebit()
-        val record = ledger.submit(reversal("E9", day = 6, of = "E7", valueDate = 2))
+        val record = ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
 
         assertEquals(Outcome.POSTED, record.outcome)
         val original = ledger.entries.single { it.sourceEventId == "E7" }
@@ -32,22 +37,22 @@ class ReversalTest {
     @Test
     fun `a reversal counts from its own value date`() {
         val ledger = ledgerWithBackValuedDebit()
-        ledger.submit(reversal("E9", day = 6, of = "E7", valueDate = 6))
+        ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 5))
 
         assertEquals(aed("-370.00"), ledger.closingBalance(AED_ACCOUNT, 2), "days before the reversal's value date stay overdrawn")
-        assertEquals(aed("-370.00"), ledger.closingBalance(AED_ACCOUNT, 5))
-        assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 6))
+        assertEquals(aed("-370.00"), ledger.closingBalance(AED_ACCOUNT, 4))
+        assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 5))
     }
 
     @Test
     fun `an event can be reversed only once`() {
         val ledger = ledgerWithBackValuedDebit()
-        ledger.submit(reversal("E9", day = 6, of = "E7", valueDate = 2))
-        val again = ledger.submit(reversal("E11", day = 6, of = "E7", valueDate = 2))
+        ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
+        val again = ledger.submit(reversal("E11", day = 5, of = "E7", valueDate = 2))
 
         assertEquals(Outcome.REJECTED, again.outcome)
         assertTrue("already been reversed" in again.detail)
-        assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 6))
+        assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 5))
     }
 
     @Test
@@ -68,8 +73,8 @@ class ReversalTest {
     @Test
     fun `a reversal cannot itself be reversed`() {
         val ledger = ledgerWithBackValuedDebit()
-        ledger.submit(reversal("E9", day = 6, of = "E7", valueDate = 2))
-        val record = ledger.submit(reversal("R2", day = 6, of = "E9"))
+        ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
+        val record = ledger.submit(reversal("R2", day = 5, of = "E9"))
 
         assertEquals(Outcome.REJECTED, record.outcome)
         assertTrue("only a credit or a debit can be reversed" in record.detail)
@@ -78,7 +83,7 @@ class ReversalTest {
     @Test
     fun `a reversal must name an event of its own account`() {
         val ledger = ledgerWithBackValuedDebit()
-        val record = ledger.submit(Reversal("R1", 6, BHD_ACCOUNT, "E7", 6))
+        val record = ledger.submit(Reversal("R1", 5, BHD_ACCOUNT, "E7", 5))
 
         assertEquals(Outcome.REJECTED, record.outcome)
         assertTrue("belongs to another account" in record.detail)

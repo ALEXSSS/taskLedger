@@ -45,3 +45,12 @@ and their reasons are written down as they were made, including the ones that tu
   disagree with the log. Decisions: hold equal to the available balance is approved (rule says
   "at or above zero"); a settlement needs an approved, unsettled hold on the same account, may
   not exceed it, releases all of it, and is not checked against the balance. 38 tests green.
+- **19:43** — End-of-day fee run. Walks every day up to today, oldest first; for each day asks whether the
+  closing balance is negative *leaving that day's own fee aside*. Negative with no fee standing:
+  assess. Not negative with a fee standing: post a compensating fee reversal. One pass is enough
+  because a fee only moves later days. The stream's Day 5 gives fees for Days 2, 4 and 5 (Day 3
+  survives at +5.00); Day 6 compensates all three.
+  Adding the run broke four older tests: their scenarios let an overdraft survive a night, so a
+  fee appeared that the expectations (written before fees existed) did not have. The tests were
+  wrong, not the code: moved those scenarios inside one day so they test the reversal and the
+  settlement alone. 48 tests green.

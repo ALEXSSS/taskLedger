@@ -6,25 +6,31 @@ import java.util.Collections
 class LedgerConfig(
     /** The replay window is Day 1..[lastDay]. */
     val lastDay: Int = 6,
+    /** The overdraft fee per currency. The brief defines it for AED only. */
+    val overdraftFee: Map<Currency, Money> = mapOf(Currency.AED to aed("25.00")),
 )
 
 /**
  * The ledger core.
  *
- * The only state it keeps is two append-only lists: the event log (everything that arrived, with the
- * decision taken) and the journal (the postings). Balances are computed from the journal and
- * authorization states from the event log whenever they are asked for, so there is no second copy
- * of the truth that could drift.
+ * The only state it keeps is append-only lists: the event log (everything that arrived, with the
+ * decision taken), the journal (the postings) and the end-of-day reports. Balances are computed from
+ * the journal and authorization states from the event log whenever they are asked for, so there is
+ * no second copy of the truth that could drift.
  */
 class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig()) {
 
     private val accounts: Map<String, Account> = accounts.associateBy { it.id }
     private val eventLog = mutableListOf<EventRecord>()
     private val journal = mutableListOf<Entry>()
+    private val dayReports = mutableListOf<DayReport>()
 
     /** Read-only views: callers can look, only the ledger can append. */
     val events: List<EventRecord> = Collections.unmodifiableList(eventLog)
     val entries: List<Entry> = Collections.unmodifiableList(journal)
+
+    /** What each end-of-day run saw and did, in the order the days were closed. */
+    val reports: List<DayReport> = Collections.unmodifiableList(dayReports)
 
     /** The day being processed. It becomes `lastDay + 1` once every day of the window is closed. */
     var today: Int = 1
@@ -52,10 +58,23 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
         return record
     }
 
-    /** Ends the day being processed and moves the clock to the next one. */
-    fun closeDay() {
+    /**
+     * Ends the day being processed: runs the end-of-day fee run, records what it saw and did, and
+     * moves the clock to the next day.
+     */
+    fun closeDay(): DayReport {
         check(today <= config.lastDay) { "every day of the window is already closed" }
-        today += 1
+        val day = today
+        val errors = mutableListOf<String>()
+        val accountDays = accounts.values.map { account ->
+            val closingBeforeFees = closingBalance(account.id, day)
+            val feeEntries = runFees(account, day, errors)
+            AccountDay(account.id, account.currency, closingBeforeFees, feeEntries, closingBalance(account.id, day))
+        }
+        val report = DayReport(day, accountDays, errors)
+        dayReports += report
+        today = day + 1
+        return report
     }
 
     fun closeRemainingDays() {
@@ -64,6 +83,41 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
 
     private fun advanceTo(day: Int) {
         while (today < day && today <= config.lastDay) closeDay()
+    }
+
+    // ------------------------------------------------------------- end of day
+
+    /**
+     * The overdraft fee run. It looks at every day up to today, oldest first, because a back-valued
+     * entry may have changed a day that was closed long ago.
+     *
+     * For each day the question is: leaving that day's own fee aside, is the closing balance negative?
+     *  - negative and no fee stands against the day: assess the fee, value-dated to that day;
+     *  - not negative but a fee still stands: its reason is gone, so post a compensating reversal.
+     *
+     * Either posting moves the closing balance of every later day, which is why the days are walked
+     * in order. At most one fee stands against a day, so running this again changes nothing.
+     */
+    private fun runFees(account: Account, upToDay: Int, errors: MutableList<String>): List<Entry> {
+        val posted = mutableListOf<Entry>()
+        for (day in 1..upToDay) {
+            val standingFee = netFee(account.id, day)
+            val closingBeforeFee = closingBalance(account.id, day) - standingFee
+            if (closingBeforeFee.isNegative && standingFee.isZero) {
+                val fee = config.overdraftFee[account.currency]
+                if (fee != null) {
+                    posted += post(account, EntryKind.FEE, -fee, day, sourceEventId = null)
+                } else {
+                    val gap = "${account.id}: Day $day closes at ${closingBeforeFee.format()} but no overdraft fee " +
+                        "is defined for ${account.currency}; none assessed"
+                    if (dayReports.none { gap in it.errors }) errors += gap
+                }
+            } else if (!closingBeforeFee.isNegative && !standingFee.isZero) {
+                val assessed = journal.last { it.accountId == account.id && it.kind == EntryKind.FEE && it.valueDate == day }
+                posted += post(account, EntryKind.FEE_REVERSAL, -standingFee, day, sourceEventId = null, reversesSeq = assessed.seq)
+            }
+        }
+        return posted
     }
 
     // ----------------------------------------------------------------- queries
@@ -79,6 +133,15 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
 
     /** The ledger balance right now: the closing balance of the day being processed. */
     fun ledgerBalance(accountId: String): Money = closingBalance(accountId, today)
+
+    /**
+     * The overdraft fee standing against [day] right now: minus the fee while one is in force, zero
+     * if none was assessed or the one assessed has been reversed.
+     */
+    fun netFee(accountId: String, day: Int): Money =
+        journal.filter { it.accountId == accountId && it.valueDate == day && it.kind in FEE_KINDS }
+            .map { it.amount }
+            .total(account(accountId).currency)
 
     /** Every authorization the ledger has decided, with its current state read off the event log. */
     fun authorizations(): List<AuthView> =
@@ -245,6 +308,8 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
         return entry
     }
 }
+
+private val FEE_KINDS = setOf(EntryKind.FEE, EntryKind.FEE_REVERSAL)
 
 private data class Decision(val outcome: Outcome, val detail: String)
 

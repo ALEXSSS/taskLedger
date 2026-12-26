@@ -147,8 +147,8 @@ class AuthorizationTest {
     fun `a settlement is honoured even if the balance has gone negative since the authorization`() {
         val ledger = ledgerWith250()
         ledger.submit(authorization("E3", day = 2, authId = "Auth-A", amount = "200.00"))
-        ledger.submit(debit("E4", day = 3, amount = "400.00"))
-        val record = ledger.submit(settlement("E5", day = 4, authId = "Auth-A", amount = "185.00"))
+        ledger.submit(debit("E4", day = 3, amount = "400.00"))                      // 250.00 -> -150.00
+        val record = ledger.submit(settlement("E5", day = 3, authId = "Auth-A", amount = "185.00"))
 
         assertEquals(Outcome.POSTED, record.outcome)
         assertEquals(aed("-335.00"), ledger.ledgerBalance(AED_ACCOUNT))

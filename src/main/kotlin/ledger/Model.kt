@@ -90,7 +90,18 @@ data class EventRecord(
     val warnings: List<String> = emptyList(),
 )
 
-enum class EntryKind { CREDIT, DEBIT, SETTLEMENT, REVERSAL }
+enum class EntryKind {
+    CREDIT,
+    DEBIT,
+    SETTLEMENT,
+    REVERSAL,
+
+    /** An overdraft fee the ledger assessed itself, value-dated to the day it is for. */
+    FEE,
+
+    /** Compensates a fee whose reason disappeared when the day's balance was restated. */
+    FEE_REVERSAL,
+}
 
 /**
  * One posting in the append-only ledger. [amount] is signed: money in is positive, money out is
