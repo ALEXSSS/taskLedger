@@ -72,3 +72,9 @@ and their reasons are written down as they were made, including the ones that tu
   name. Accepted ones (1, 3, 4, 5) are asserted as written; refused ones (2, 6, 7, 8) are asserted
   against what is true. Criterion 5 needed a second scenario: in the stream as given Auth-B is
   declined, so the "if" never fires; without E7 it is approved and the criterion holds.
+- **19:50** — The deliberately failing test. Chose the one that hurts most: a debit the bank fully takes back
+  still leaves Auth-B declined, because the ledger restates derived money (balances, fees,
+  interest) but cannot restate a decision already given to a merchant. Considered instead a test
+  on "a reported closing balance never changes"; kept that as a topic for the architecture note,
+  it is a weaker statement about the same root cause. Tagged `known-failing`: the full suite shows
+  76 run, 1 failed; with `-DexcludedGroups=known-failing` it is 75 run, 0 failed.
