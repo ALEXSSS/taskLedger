@@ -83,3 +83,8 @@ and their reasons are written down as they were made, including the ones that tu
 - **19:55** — AMBIGUITIES.md: 46 points in six groups. Three of them move the final balance (is a fee given
   back, which side absorbs the interest rounding, the settlement with no authorization) and are
   shown with the number each alternative would give.
+- **19:55** — NUMBERS.md with `NumbersTest` behind it. Halving the fee keeps the same three days charged
+  and the same final balance (the fees are compensated anyway); halving the rate gives 0.51; a
+  back-value limit or a fee look-back of half the window would both break on Day 2. Listed
+  separately the numbers I refused to invent: an FX rate for the fee on the BHD account, a hold
+  expiry, a settlement tolerance, a back-value limit.
