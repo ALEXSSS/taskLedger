@@ -1,0 +1,31 @@
+# WORKLOG
+
+Times are local wall-clock (UTC+3) and were taken from the machine when the step happened: `date`
+output, file timestamps or commit times. Nothing here was reconstructed afterwards. Where only an
+approximate time exists it is marked `~`.
+
+The build was pair-driven with an AI coding assistant (Claude Code), which the brief permits. Decisions
+and their reasons are written down as they were made, including the ones that turned out wrong.
+
+## 2026-12-26
+
+- **18:04** — Empty Kotlin/Maven project created from the IDE template (`pom.xml`, `src/`).
+- **18:37** — Session start. First read of the brief. Replayed the six days by hand and drafted a
+  plan: value-dated balances, end-of-day fee run that re-evaluates past days, authorizations decided
+  in real time. Marked criteria 2, 6, 7 and 8 as wrong. Interest total written down as 1.03.
+- **19:02** — Plan review. Re-read the brief line by line and checked the machine: JDK 26 present,
+  no `mvn` on the PATH, no GitHub CLI.
+- **19:03** — Wrote a throwaway script that replays the stream under three fee policies (assess
+  forward only / assess and reverse retroactively / assess retroactively but never reverse) and two
+  treatments of the orphan settlement. The day-by-day numbers of the plan held. Two things did not:
+  - the exact interest is 1.018, so summing six independently rounded accruals (1.03) overstates
+    it by more than a fils. Switched to carrying the rounding remainder forward: 1.02.
+  - my argument against criterion 6 compared the account with a world in which E7 never happened,
+    while the criterion talks about the state *before* E7. Rewrote the argument (see REJECTED.md).
+- **19:04** — Smoke-tested the toolchain on a throwaway copy: Kotlin 2.4.10 + JUnit 5 compile and
+  run on JDK 26, and a test tagged `known-failing` can be excluded with `-DexcludedGroups`.
+- **19:09** — Installed Maven 3.10.3 and the GitHub CLI with Homebrew. Re-ran the smoke test with
+  that Maven on JDK 27 and JDK 26: both green. Found that the template's `exec` plugin pointed at a
+  main class that does not exist.
+- **19:34** — `git init`. Added the Maven wrapper so the suite runs with nothing but a JDK, fixed
+  the `exec` main class, removed the IDE hello-world, and kept the brief itself out of the repository.
