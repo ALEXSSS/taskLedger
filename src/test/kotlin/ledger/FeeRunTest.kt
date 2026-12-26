@@ -174,6 +174,7 @@ class FeeRunTest {
 
         assertEquals(aed("-0.50"), report.closingBeforeFees)
         assertEquals(listOf(EntryKind.FEE), report.feeEntries.map { it.kind })
+        assertEquals(listOf(aed("-0.50")), report.feeBasis, "the fee was decided on the balance before the interest")
         assertEquals(aed("-25.50"), report.closingAfterFees)
         assertEquals(aed("2.00"), report.capitalised?.amount)
         assertEquals(listOf(EntryKind.FEE_REVERSAL), report.feesAfterInterest.map { it.kind })

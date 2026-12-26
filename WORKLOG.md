@@ -166,3 +166,8 @@ was taken, with the reasoning, including the steps that turned out wrong.
     it does not stop.
   A non-clean build had shown one test too many (a stale class). Counts from a clean build:
   88 run, 1 failed by design; 87 green.
+- **20:58** — Reading the end-of-day code once more after the last change: the figure shown beside a fee
+  ("Day N closes at ...") was read after the interest credit, so for a fee of the last day it could
+  show the balance with interest in it instead of the one the fee was decided on. Read it right
+  after the fee run instead; the existing last-day test now asserts it (-0.50). The brief's stream
+  is not affected and the report is byte-identical. 88 run, 1 failed by design; 87 green.

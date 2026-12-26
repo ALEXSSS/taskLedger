@@ -95,6 +95,8 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
             val before = previous?.accounts?.single { it.accountId == account.id }
             val closingBeforeFees = closingBalance(account.id, day)
             val feeEntries = runFees(account, day, errors)
+            // The figure each of those decisions was taken on, read now, before interest can move it.
+            val feeBasis = feeEntries.map { closingBalance(account.id, it.valueDate) - netFee(account.id, it.valueDate) }
             val closingAfterFees = closingBalance(account.id, day)
             val accruals = interestSchedule(account.id, day)
             val capitalised = if (day == config.lastDay) capitalise(account, accruals) else null
@@ -105,7 +107,7 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
                 currency = account.currency,
                 closingBeforeFees = closingBeforeFees,
                 feeEntries = feeEntries.frozen(),
-                feeBasis = feeEntries.map { closingBalance(account.id, it.valueDate) - netFee(account.id, it.valueDate) }.frozen(),
+                feeBasis = feeBasis.frozen(),
                 closingAfterFees = closingAfterFees,
                 accruals = accruals.frozen(),
                 accrualsRestated = restatements(before?.accruals.orEmpty(), accruals),
