@@ -68,3 +68,7 @@ and their reasons are written down as they were made, including the ones that tu
   days restated since the previous run, interest as known that day, holds, authorization states,
   errors. The summary prints "reported" against "final" closings and both append-only lists in
   full. First full run matched the hand calculation line for line. 67 tests green.
+- **19:50** — One test per acceptance criterion, each quoting the criterion and carrying the verdict in its
+  name. Accepted ones (1, 3, 4, 5) are asserted as written; refused ones (2, 6, 7, 8) are asserted
+  against what is true. Criterion 5 needed a second scenario: in the stream as given Auth-B is
+  declined, so the "if" never fires; without E7 it is approved and the criterion holds.
