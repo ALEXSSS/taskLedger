@@ -45,6 +45,25 @@ class ReversalTest {
     }
 
     @Test
+    fun `a reversal cannot be valued before the entry it reverses`() {
+        // A debit valued Day 5, "reversed" with value Day 2, would add 620.00 to Days 2, 3 and 4:
+        // money that was never in the account, earning interest.
+        val ledger = newLedger()
+        ledger.submit(credit("E1", day = 1, amount = "1200.00"))
+        ledger.submit(debit("E7", day = 5, amount = "620.00", valueDate = 5))
+        val entriesBefore = ledger.entries.size
+        val record = ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
+
+        assertEquals(Outcome.REJECTED, record.outcome)
+        assertTrue("before the entry it reverses, which is valued Day 5" in record.detail, record.detail)
+        assertEquals(entriesBefore, ledger.entries.size)
+        assertEquals(aed("1200.00"), ledger.closingBalance(AED_ACCOUNT, 4))
+
+        // Same value date, as in the brief's stream, is fine.
+        assertEquals(Outcome.POSTED, ledger.submit(reversal("E10", day = 5, of = "E7", valueDate = 5)).outcome)
+    }
+
+    @Test
     fun `an event can be reversed only once`() {
         val ledger = ledgerWithBackValuedDebit()
         ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))

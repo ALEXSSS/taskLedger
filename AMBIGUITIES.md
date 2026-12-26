@@ -32,6 +32,8 @@ block shows what was known at that close, the summary shows `reported` against `
 **A3. When a day ends.**
 There are no timestamps. *Decision:* a day ends when the first event booked on a later day
 arrives, or when the stream ends. Days with no events (none here) would still be closed in turn.
+The clock follows the booked day of whatever arrives, valid or not: an event booked after Day 6
+closes the window and is then rejected.
 
 **A4. A value date later than the booked day.**
 Not in the stream. *Decision:* accepted. The entry counts from its value date, and an
@@ -192,8 +194,10 @@ They cannot be equal. *Decision:* as equal as fils allow, 3.333, 3.333, 3.334, w
 fils on the last instalment, all three valued Day 5.
 
 **E3. The value date of a reversal.**
-*Decision:* the one the event carries, not automatically the original's. E9 says Day 2. A
-reversal valued later leaves the days in between overdrawn and their fees standing.
+*Decision:* the one the event carries, which may be later than the original's but not earlier.
+E9 says Day 2, the same as E7. A reversal valued later leaves the days in between overdrawn and
+their fees standing. One valued earlier would put the money back into days on which the original
+had not yet taken it out, and pay interest on it, so it is rejected.
 
 **E4. What can be reversed.**
 *Decision:* a posted credit or debit, once. A settlement, an authorization, a rejected event or

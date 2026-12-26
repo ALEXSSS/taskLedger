@@ -106,6 +106,15 @@ fun renderSummary(ledger: Ledger): String = buildString {
     }
     appendAuthorizations(known, unmatched)
 
+    val afterWindow = ledger.events.filter { it.receivedOn > ledger.config.lastDay }
+    if (afterWindow.isNotEmpty()) {
+        appendLine()
+        appendLine("Received after the window closed - in no day's block, so listed here")
+        for (record in afterWindow) {
+            appendLine("  ${record.event.id} ${record.outcome.name.lowercase()}: ${record.detail}")
+        }
+    }
+
     appendLine()
     appendLine("Journal - every posting in the order it was written; nothing is ever changed or removed")
     appendLine("  " + "#".padEnd(5) + "posted".padEnd(8) + "value".padEnd(8) + "account".padEnd(9) + "kind".padEnd(14) + "amount".padStart(COLUMN) + "  source")

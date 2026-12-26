@@ -40,6 +40,8 @@ class MoneyTest {
         val parts = bhd("10.000").split(3)
         assertEquals(listOf(bhd("3.333"), bhd("3.333"), bhd("3.334")), parts)
         assertEquals(bhd("10.000"), parts.total(Currency.BHD))
+        // Two leftover fils go to the last two instalments.
+        assertEquals(listOf(bhd("3.333"), bhd("3.334"), bhd("3.334")), bhd("10.001").split(3))
     }
 
     @Test

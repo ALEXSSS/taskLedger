@@ -116,6 +116,24 @@ class LedgerTest {
     }
 
     @Test
+    fun `an event booked after the window closes every day and is then rejected`() {
+        val ledger = newLedger()
+        ledger.submit(credit("E1", day = 1, amount = "10.00"))
+        val record = ledger.submit(credit("E2", day = 7, amount = "5.00", valueDate = 6))
+
+        assertEquals(7, ledger.today, "the clock follows the booked day of whatever arrives")
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), ledger.reports.map { it.day })
+        assertEquals(Outcome.REJECTED, record.outcome)
+        assertTrue("window is closed" in record.detail)
+        assertEquals(7, record.receivedOn)
+        assertEquals(1, ledger.entries.count { it.kind == EntryKind.CREDIT }, "only E1 was posted")
+        // It belongs to no day's block, so the summary lists it.
+        val summary = renderSummary(ledger)
+        assertTrue("Received after the window closed" in summary)
+        assertTrue("  E2 rejected: the Day 1..6 window is closed" in summary.lines())
+    }
+
+    @Test
     fun `a credit in instalments posts one entry per instalment and loses nothing`() {
         val ledger = newLedger()
         val record = ledger.submit(Credit("E10", 5, BHD_ACCOUNT, bhd("10.000"), 5, instalments = 3))

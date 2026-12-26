@@ -162,3 +162,7 @@ In the order they were dropped. Times are from WORKLOG.md.
 12. **A different failing test (dropped 19:50).** "A closing balance, once reported, never
     changes" also fails against this design. It is a weaker statement of the same root cause as
     the test I kept, so it went into the architecture note instead.
+13. **Letting a reversal carry any value date (dropped 20:14).** While trying variations of the
+    stream I valued E7 on Day 5 and left its reversal on Day 2. The ledger accepted it and showed
+    620.00 in Days 2 to 4 that had never been there, with 0.74 of interest on top. A reversal may
+    now be valued on or after the entry it reverses, not before.

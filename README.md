@@ -14,7 +14,7 @@ macOS.
 ./mvnw test
 ```
 
-Replays the stream, prints the report and runs all 81 tests. **It ends with `Tests run: 81,
+Replays the stream, prints the report and runs all 83 tests. **It ends with `Tests run: 83,
 Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one failure is
 `KnownLimitationTest`, the deliberately failing test the brief asks for. Its message starts with
 `KNOWN LIMITATION, fails by design`.
@@ -23,7 +23,7 @@ Failures: 1` and `BUILD FAILURE`, and that is the intended result:** the one fai
 ./mvnw test -DexcludedGroups=known-failing
 ```
 
-The same suite without the deliberate failure: 80 tests, `BUILD SUCCESS`.
+The same suite without the deliberate failure: 82 tests, `BUILD SUCCESS`.
 
 ```bash
 ./mvnw -q compile exec:java

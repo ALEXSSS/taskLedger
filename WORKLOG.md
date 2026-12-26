@@ -100,3 +100,11 @@ and their reasons are written down as they were made, including the ones that tu
   "must not benefit from its own errors" standard turned out to support the decision to give fees
   back automatically; added that to AMBIGUITIES B5. Wording on unmatched settlements corrected in
   REJECTED.md: the issuer has to pay and has only a limited right to dispute.
+- **20:14** — Tried nine variations of the stream on a scratch copy to see whether the ledger does what I
+  would predict (no E9; E9 valued Day 6; E7 of 20.00; a hold of 250.01; E8 before E7; a Day 3
+  credit of 375.00; an event on Day 7; ...). Eight behaved as predicted. One did not: with E7
+  valued Day 5 and its reversal left on Day 2, the ledger accepted the reversal and showed 620.00
+  in Days 2 to 4 that was never there, plus 0.74 of interest on it. Fixed: a reversal may be
+  valued on or after the entry it reverses, not before. Also: an event that arrives after Day 6
+  was rejected correctly but appeared in no day's block; the summary now lists it. Tests added
+  for both and for a split with two leftover fils. Suite: 83 run, 1 failed by design; 82 green.

@@ -339,7 +339,10 @@ class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfi
         )
     }
 
-    /** Posts the opposite of every entry the target event wrote. Nothing is removed. */
+    /**
+     * Posts the opposite of every entry the target event wrote. Nothing is removed. The reversal
+     * counts from its own value date, which may be later than the original's but not earlier.
+     */
     private fun reverse(account: Account, event: Reversal): Decision {
         val target = eventLog.firstOrNull { it.event.id == event.reversesEventId }
             ?: reject("no event ${event.reversesEventId} to reverse")
@@ -352,6 +355,12 @@ class Ledger(val accounts: List<Account>, val config: LedgerConfig = LedgerConfi
             "event ${event.reversesEventId} has already been reversed"
         }
         val originals = journal.filter { it.sourceEventId == event.reversesEventId }
+        // Valued earlier than the original, the reversal would count for days on which the original
+        // did not: a balance that never existed, and interest paid on it.
+        ensure(originals.all { event.valueDate >= it.valueDate }) {
+            "a reversal valued Day ${event.valueDate} would take effect before the entry it reverses, " +
+                "which is valued Day ${originals.maxOf { it.valueDate }}"
+        }
         val compensating = originals.map { original ->
             post(account, EntryKind.REVERSAL, -original.amount, event.valueDate, event.id, reversesSeq = original.seq)
         }
