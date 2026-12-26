@@ -88,3 +88,6 @@ and their reasons are written down as they were made, including the ones that tu
   back-value limit or a fee look-back of half the window would both break on Day 2. Listed
   separately the numbers I refused to invent: an FX rate for the fee on the BHD account, a hold
   expiry, a settlement tolerance, a back-value limit.
+- **19:55** — README: how to run (three commands), that the full suite is meant to end in one failure, and
+  how to read a day block line by line. The Day 5 excerpt was checked line by line against the
+  program's real output. Suite: 81 run, 1 failed by design; 80 green without the tag.
