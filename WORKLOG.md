@@ -80,3 +80,6 @@ and their reasons are written down as they were made, including the ones that tu
   76 run, 1 failed; with `-DexcludedGroups=known-failing` it is 75 run, 0 failed.
 - **19:55** — REJECTED.md: a verdict for each of the eight criteria (2, 6, 7, 8 refused), the reasoning with
   the numbers, and twelve approaches dropped so far, each with the time it was dropped.
+- **19:55** — AMBIGUITIES.md: 46 points in six groups. Three of them move the final balance (is a fee given
+  back, which side absorbs the interest rounding, the settlement with no authorization) and are
+  shown with the number each alternative would give.
