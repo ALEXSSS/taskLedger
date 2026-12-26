@@ -42,6 +42,11 @@ data class AccountDay(
     val closings: List<Money>,
     /** Earlier days whose closing balance moved since the previous run reported them. */
     val restated: List<Restatement>,
+    /**
+     * The days that stand overdrawn at the end of this run and could not be charged, because no fee is
+     * defined for the currency. Always empty for a currency that has a fee.
+     */
+    val uncharged: List<Int>,
 )
 
 /** What one end-of-day run saw and did. */

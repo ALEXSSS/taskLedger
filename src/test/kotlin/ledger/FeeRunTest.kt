@@ -47,6 +47,32 @@ class FeeRunTest {
     }
 
     @Test
+    fun `a hold never causes a fee - the fee looks at the ledger balance, not the available balance`() {
+        val ledger = newLedger()
+        ledger.submit(credit("E1", day = 1, amount = "250.00"))
+        ledger.submit(authorization("E2", day = 1, authId = "Auth-A", amount = "200.00"))
+        ledger.submit(debit("E3", day = 1, amount = "100.00"))   // ledger 150.00, available -50.00
+        ledger.closeDay()
+
+        assertEquals(aed("150.00"), ledger.closingBalance(AED_ACCOUNT, 1))
+        assertEquals(aed("-50.00"), ledger.availableBalance(AED_ACCOUNT))
+        assertTrue(ledger.feeEntries().isEmpty(), "the day closed above zero, whatever is on hold")
+    }
+
+    @Test
+    fun `a fee is given back when the day comes back to exactly zero`() {
+        val ledger = newLedger()
+        ledger.submit(debit("E1", day = 1, amount = "10.00"))
+        ledger.closeDay()                                                        // Day 1: -10.00, charged
+        ledger.submit(credit("E2", day = 2, amount = "10.00", valueDate = 1))
+        ledger.closeDay()                                                        // Day 1: 0.00 leaving its fee aside
+
+        assertEquals(listOf(EntryKind.FEE, EntryKind.FEE_REVERSAL), ledger.feeEntries().map { it.kind })
+        assertTrue(ledger.netFee(AED_ACCOUNT, 1).isZero, "zero is not overdrawn, so the fee does not stand")
+        assertEquals(aed("0.00"), ledger.closingBalance(AED_ACCOUNT, 2))
+    }
+
+    @Test
     fun `each overdrawn day is charged exactly once however often it is looked at again`() {
         val ledger = newLedger()
         ledger.submit(debit("E1", day = 1, amount = "10.00"))
@@ -170,7 +196,8 @@ class FeeRunTest {
         val ledger = newLedger()
         ledger.submit(credit("E1", day = 1, amount = "1000.00"))
         ledger.submit(debit("E2", day = 6, amount = "1000.50"))
-        val report = ledger.closeDay().accounts.single { it.accountId == AED_ACCOUNT }
+        val daySix = ledger.closeDay()
+        val report = daySix.accounts.single { it.accountId == AED_ACCOUNT }
 
         assertEquals(aed("-0.50"), report.closingBeforeFees)
         assertEquals(listOf(EntryKind.FEE), report.feeEntries.map { it.kind })
@@ -184,6 +211,40 @@ class FeeRunTest {
             listOf(EntryKind.FEE, EntryKind.INTEREST, EntryKind.FEE_REVERSAL),
             ledger.entries.filter { it.postedOn == 6 && it.sourceEventId == null }.map { it.kind },
         )
+        assertTrue(
+            renderDay(daySix).lines().any {
+                it.trim().startsWith("Fees looked at again after interest") &&
+                    it.endsWith("Day 6  +25.00  fee reversed (entry #5 compensates #3)")
+            },
+            "the report says so in a line of its own",
+        )
+    }
+
+    @Test
+    fun `the report for a currency with no fee follows the day - its final figure, and again if the overdraft returns`() {
+        // The last day. 1,000.000 earns 0.400 a day for five days; the debit leaves Day 6 at -3.000
+        // before the interest credit of 2.000 and at -1.000 after it. One line, with the figure the
+        // day ends on.
+        val lastDay = newLedger()
+        lastDay.submit(Credit("B1", 1, BHD_ACCOUNT, bhd("1000.000"), 1))
+        lastDay.submit(Debit("B2", 6, BHD_ACCOUNT, bhd("1003.000"), 6))
+        assertEquals(
+            listOf("ACC-002: Day 6 closes at -1.000 but no overdraft fee is defined for BHD; none assessed"),
+            lastDay.closeDay().errors,
+        )
+
+        // Overdrawn, corrected, overdrawn again: the day is reported again, as a fee would be assessed again.
+        val ledger = newLedger()
+        ledger.submit(Debit("B1", 1, BHD_ACCOUNT, bhd("1.000"), 1))
+        assertEquals(1, ledger.closeDay().errors.size)
+        ledger.submit(Credit("B2", 2, BHD_ACCOUNT, bhd("1.000"), 1))
+        assertTrue(ledger.closeDay().errors.isEmpty(), "no day is overdrawn any more")
+        ledger.submit(Debit("B3", 3, BHD_ACCOUNT, bhd("1.000"), 1))
+        assertEquals(
+            (1..3).map { "ACC-002: Day $it closes at -1.000 but no overdraft fee is defined for BHD; none assessed" },
+            ledger.closeDay().errors,
+        )
+        assertTrue(ledger.feeEntries(BHD_ACCOUNT).isEmpty())
     }
 
     @Test

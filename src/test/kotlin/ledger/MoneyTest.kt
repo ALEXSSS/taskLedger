@@ -25,6 +25,20 @@ class MoneyTest {
     }
 
     @Test
+    fun `a comma is read only as a thousands separator`() {
+        assertEquals(aed("1200000.00"), aed("1,200,000.00"))
+        assertEquals(aed("-1200.00"), aed("-1,200.00"))
+        assertEquals(bhd("3334.000"), bhd("3,334"), "three thousand, not 3.334")
+        // Read as "drop the commas", these would silently become 15.00 and 123.40.
+        assertFailsWith<IllegalArgumentException> { aed("1,5") }
+        assertFailsWith<IllegalArgumentException> { aed("1,2,3.4") }
+        assertFailsWith<IllegalArgumentException> { aed("12,00.00") }
+        assertFailsWith<IllegalArgumentException> { aed(",200.00") }
+        assertFailsWith<IllegalArgumentException> { aed("1000,000.00") }
+        assertFailsWith<IllegalArgumentException> { aed("1,0000") }
+    }
+
+    @Test
     fun `arithmetic is exact and never mixes currencies`() {
         assertEquals(aed("250.00"), aed("1200.00") - aed("950.00"))
         assertEquals(aed("-370.00"), aed("250.00") + -aed("620.00"))

@@ -105,6 +105,14 @@ class InterestTest {
 
         // Asked again after the credit of 1.02 is in the ledger, the schedule is unchanged.
         assertEquals(aed("1.02"), ledger.interestSchedule(AED_ACCOUNT, 6).total(Currency.AED))
+
+        // 1.02 is too small to show the difference either way. Here the credit is 3,000.00, and a
+        // Day 6 that earned on it would accrue 501.20 instead of 500.00.
+        val large = newLedger()
+        large.submit(credit("E1", day = 1, amount = "1250000.00"))
+        large.closeRemainingDays()
+        assertEquals(List(6) { aed("500.00") }, large.interestSchedule(AED_ACCOUNT, 6))
+        assertEquals(aed("1253000.00"), large.closingBalance(AED_ACCOUNT, 6))
     }
 
     @Test

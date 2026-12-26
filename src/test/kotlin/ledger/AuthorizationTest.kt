@@ -41,6 +41,16 @@ class AuthorizationTest {
     }
 
     @Test
+    fun `an entry posted earlier the same day counts against an authorization`() {
+        val ledger = ledgerWith250()
+        ledger.submit(debit("E3", day = 2, amount = "100.00"))   // valued Day 2: the balance is 150.00 from here on
+        val record = ledger.submit(authorization("E4", day = 2, authId = "Auth-A", amount = "200.00"))
+
+        assertEquals(Outcome.DECLINED, record.outcome, record.detail)
+        assertTrue("ledger 150.00 - holds 0.00 - this hold 200.00 = -50.00" in record.detail)
+    }
+
+    @Test
     fun `earlier holds count against a new authorization`() {
         val ledger = ledgerWith250()
         ledger.submit(authorization("E3", day = 2, authId = "Auth-A", amount = "200.00"))
@@ -182,6 +192,13 @@ class AuthorizationTest {
         assertEquals(Outcome.REJECTED, again.outcome)
         assertTrue("already on record" in again.detail)
         assertEquals(aed("10.00"), ledger.activeHolds(AED_ACCOUNT))
+
+        // A declined authorization has been answered as well, so its id is taken too.
+        ledger.submit(authorization("E5", day = 2, authId = "Auth-B", amount = "999.00"))
+        val afterDecline = ledger.submit(authorization("E6", day = 2, authId = "Auth-B", amount = "1.00"))
+        assertEquals(AuthState.DECLINED, ledger.auth("Auth-B").state)
+        assertEquals(Outcome.REJECTED, afterDecline.outcome)
+        assertTrue("already on record" in afterDecline.detail)
     }
 
     @Test

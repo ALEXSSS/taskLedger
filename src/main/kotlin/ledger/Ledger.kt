@@ -6,12 +6,25 @@ import java.util.Collections
 class LedgerConfig(
     /** The replay window is Day 1..[lastDay]. */
     val lastDay: Int = 6,
-    /** The overdraft fee per currency. The brief defines it for AED only. */
-    val overdraftFee: Map<Currency, Money> = mapOf(Currency.AED to aed("25.00")),
+    overdraftFee: Map<Currency, Money> = mapOf(Currency.AED to aed("25.00")),
     /** The daily interest rate as an exact fraction: 4 / 10,000 = 0.04 %. */
     val dailyRateNumerator: Long = 4,
     val dailyRateDenominator: Long = 10_000,
-)
+) {
+    /** The overdraft fee per currency, as a copy of its own. The brief defines it for AED only. */
+    val overdraftFee: Map<Currency, Money> = Collections.unmodifiableMap(LinkedHashMap(overdraftFee))
+
+    init {
+        require(lastDay >= 1) { "the window has at least one day" }
+        // A fee of zero would be assessed again at every run, because a fee of zero never "stands".
+        require(this.overdraftFee.all { (currency, fee) -> fee.currency == currency && fee.isPositive }) {
+            "an overdraft fee is a positive amount in the currency it is defined for"
+        }
+        require(dailyRateNumerator >= 0 && dailyRateDenominator > 0) {
+            "the daily rate is a fraction that is not negative"
+        }
+    }
+}
 
 /**
  * The ledger core.
@@ -94,14 +107,22 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
         val accountDays = accounts.map { account ->
             val before = previous?.accounts?.single { it.accountId == account.id }
             val closingBeforeFees = closingBalance(account.id, day)
-            val feeEntries = runFees(account, day, errors)
+            val feeEntries = runFees(account, day)
             // The figure each of those decisions was taken on, read now, before interest can move it.
             val feeBasis = feeEntries.map { closingBalance(account.id, it.valueDate) - netFee(account.id, it.valueDate) }
             val closingAfterFees = closingBalance(account.id, day)
             val accruals = interestSchedule(account.id, day)
             val capitalised = if (day == config.lastDay) capitalise(account, accruals) else null
-            val feesAfterInterest = if (capitalised != null) runFees(account, day, errors) else emptyList()
+            val feesAfterInterest = if (capitalised != null) runFees(account, day) else emptyList()
             val closings = (1..day).map { closingBalance(account.id, it) }
+            // Where no fee is defined for the currency, an overdrawn day is reported instead of charged:
+            // once, when the day becomes overdrawn, with the figure it ends this run on.
+            val feeDefined = account.currency in config.overdraftFee
+            val uncharged = if (feeDefined) emptyList() else (1..day).filter { closings[it - 1].isNegative }
+            for (overdrawn in uncharged - before?.uncharged.orEmpty().toSet()) {
+                errors += "${account.id}: Day $overdrawn closes at ${closings[overdrawn - 1].format()} but no overdraft fee " +
+                    "is defined for ${account.currency}; none assessed"
+            }
             AccountDay(
                 accountId = account.id,
                 currency = account.currency,
@@ -118,6 +139,7 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
                 available = availableBalance(account.id),
                 closings = closings.frozen(),
                 restated = restatements(before?.closings.orEmpty(), closings),
+                uncharged = uncharged.frozen(),
             )
         }
         val known = authorizations()
@@ -157,21 +179,17 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
      *
      * Either posting moves the closing balance of every later day, which is why the days are walked
      * in order. At most one fee stands against a day, so running this again changes nothing.
+     *
+     * A currency with no fee defined is never charged; [closeDay] reports its overdrawn days instead.
      */
-    private fun runFees(account: Account, upToDay: Int, errors: MutableList<String>): List<Entry> {
+    private fun runFees(account: Account, upToDay: Int): List<Entry> {
+        val fee = config.overdraftFee[account.currency] ?: return emptyList()
         val posted = mutableListOf<Entry>()
         for (day in 1..upToDay) {
             val standingFee = netFee(account.id, day)
             val closingBeforeFee = closingBalance(account.id, day) - standingFee
             if (closingBeforeFee.isNegative && standingFee.isZero) {
-                val fee = config.overdraftFee[account.currency]
-                if (fee != null) {
-                    posted += post(account, EntryKind.FEE, -fee, day, sourceEventId = null)
-                } else {
-                    val gap = "${account.id}: Day $day closes at ${closingBeforeFee.format()} but no overdraft fee " +
-                        "is defined for ${account.currency}; none assessed"
-                    if (gap !in errors && dayReports.none { gap in it.errors }) errors += gap
-                }
+                posted += post(account, EntryKind.FEE, -fee, day, sourceEventId = null)
             } else if (!closingBeforeFee.isNegative && !standingFee.isZero) {
                 val assessed = journal.last { it.accountId == account.id && it.kind == EntryKind.FEE && it.valueDate == day }
                 posted += post(account, EntryKind.FEE_REVERSAL, -standingFee, day, sourceEventId = null, reversesSeq = assessed.seq)
@@ -275,9 +293,11 @@ class Ledger(accounts: List<Account>, val config: LedgerConfig = LedgerConfig())
     // ------------------------------------------------------------- well-formed
 
     /**
-     * Everything that can be checked without looking at a balance. An event that fails here is noise:
-     * it is recorded as rejected and has no other effect. In particular it does not move the clock,
-     * so a stray event stamped with a far-off day cannot close days behind everybody's back.
+     * Everything that can be checked without looking at a balance or at an earlier decision: the
+     * event's own fields, its id against the log, and the window still being open. An event that
+     * fails here is noise: it is recorded as rejected, which uses up its id like any other record,
+     * and has no other effect. In particular it does not move the clock, so a malformed event
+     * stamped with a far-off day cannot close days behind everybody's back.
      */
     private fun wellFormed(event: Event): Account {
         ensure(today <= config.lastDay) { "the Day 1..${config.lastDay} window is closed" }

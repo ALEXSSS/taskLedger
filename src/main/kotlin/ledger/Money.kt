@@ -67,17 +67,20 @@ data class Money(val minor: Long, val currency: Currency) : Comparable<Money> {
         require(other.currency == currency) { "cannot combine $currency with ${other.currency}" }
 
     companion object {
-        private val AMOUNT = Regex("""-?\d+(\.\d+)?""")
+        /** Plain digits, or digits grouped in thousands by commas; then an optional decimal part. */
+        private val AMOUNT = Regex("""-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?""")
 
         fun zero(currency: Currency): Money = Money(0, currency)
 
         /**
          * Reads `1,200.00`, `950` or `-25.00`. An input with more decimals than the currency holds is
-         * refused: the ledger never silently rounds an amount somebody else decided.
+         * refused: the ledger never silently rounds an amount somebody else decided. A comma is taken
+         * only as a thousands separator, so `1,5` is refused as well, not read as 15.
          */
         fun of(text: String, currency: Currency): Money {
-            val clean = text.trim().replace(",", "")
-            require(AMOUNT.matches(clean)) { "not an amount: '$text'" }
+            val trimmed = text.trim()
+            require(AMOUNT.matches(trimmed)) { "not an amount: '$text'" }
+            val clean = trimmed.replace(",", "")
             val unsigned = clean.removePrefix("-")
             val whole = unsigned.substringBefore('.')
             val fraction = unsigned.substringAfter('.', "")

@@ -86,6 +86,7 @@ class LedgerTest {
             credit("X8", day = 7, amount = "1.00", valueDate = 6) to "booked day 7 is outside the Day 1..6 window",
             Credit("X9", 6, "ACC-404", aed("1.00"), 6) to "unknown account",
             credit("X10", day = 6, amount = "0.00") to "must be positive",
+            Credit("X11", 1, AED_ACCOUNT, aed("1.00"), 1, instalments = 0) to "at least one instalment",
         )
         val ledger = newLedger()
         for ((event, reason) in invalid) {
@@ -119,6 +120,15 @@ class LedgerTest {
 
         assertEquals(Outcome.REJECTED, again.outcome)
         assertTrue("duplicate event id E1" in again.detail)
+        assertEquals(aed("10.00"), ledger.ledgerBalance(AED_ACCOUNT))
+
+        // A rejected event uses up its id as well: the log keeps every event, and its ids stay unique.
+        // A corrected event has to come under a new id.
+        val refused = ledger.submit(debit("E2", day = 1, amount = "0.00"))
+        val resent = ledger.submit(debit("E2", day = 1, amount = "5.00"))
+        assertEquals(Outcome.REJECTED, refused.outcome)
+        assertEquals(Outcome.REJECTED, resent.outcome)
+        assertTrue("duplicate event id E2" in resent.detail)
         assertEquals(aed("10.00"), ledger.ledgerBalance(AED_ACCOUNT))
     }
 
@@ -214,8 +224,15 @@ class LedgerTest {
         assertFailsWith<UnsupportedOperationException> { report.errors.forced().add("x") }
         assertFailsWith<UnsupportedOperationException> { report.accounts.forced().clear() }
         assertFailsWith<UnsupportedOperationException> { report.accounts.first().closings.forced().clear() }
+        assertFailsWith<UnsupportedOperationException> { report.accounts.first().uncharged.forced().add(1) }
         assertFailsWith<UnsupportedOperationException> { ledger.accounts.forced().clear() }
         assertEquals(listOf("late arrival: booked Day 1, received on Day 2"), late.warnings)
+
+        // The ledger keeps its own copy of the accounts it was given.
+        val given = mutableListOf(Account("ACC-009", Currency.AED))
+        val own = Ledger(given)
+        given.clear()
+        assertEquals(1, own.accounts.size)
     }
 
     @Test
@@ -223,5 +240,23 @@ class LedgerTest {
         assertFailsWith<IllegalArgumentException> {
             Ledger(listOf(Account("ACC-001", Currency.AED), Account("ACC-001", Currency.BHD)))
         }
+    }
+
+    @Test
+    fun `a configuration the ledger could not apply is refused`() {
+        // A fee of zero would be written again at every run; a fee in another currency cannot be posted.
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(overdraftFee = mapOf(Currency.AED to aed("0.00"))) }
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(overdraftFee = mapOf(Currency.BHD to aed("25.00"))) }
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(overdraftFee = mapOf(Currency.AED to aed("-25.00"))) }
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(lastDay = 0) }
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(dailyRateNumerator = -1) }
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(dailyRateDenominator = 0) }
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(dailyRateDenominator = -10_000) }
+
+        // Checked once, so it keeps its own copy: a caller cannot slip a zero fee in afterwards.
+        val given = mutableMapOf(Currency.AED to aed("25.00"))
+        val config = LedgerConfig(overdraftFee = given)
+        given[Currency.AED] = aed("0.00")
+        assertEquals(aed("25.00"), config.overdraftFee[Currency.AED])
     }
 }

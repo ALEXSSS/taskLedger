@@ -4,7 +4,10 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The brief's event stream, replayed in the order the brief lists it, against hand-calculated numbers. */
+/**
+ * The brief's event stream, replayed in the order the brief lists it, against the numbers that
+ * were worked out before the code was written.
+ */
 class ReplayTest {
 
     private val ledger = replay(Assignment.accounts, Assignment.events)
@@ -35,7 +38,7 @@ class ReplayTest {
     }
 
     @Test
-    fun `ACC-001 closes each day as calculated by hand`() {
+    fun `ACC-001 closes each day as worked out before the code`() {
         //                      before fees | after fees | after interest
         val expected = listOf(
             listOf("250.00", "250.00", "250.00"),
@@ -190,6 +193,11 @@ class ReplayTest {
             "  Earlier accruals restated               Day 2  0.10 -> 0.00",
             "  ACC-001 final accruals add up to 1.02; capitalised 1.02 (equal)",
             "  ACC-002 final accruals add up to 0.008; capitalised 0.008 (equal)",
+            "  Active holds                            200.00",
+            "  Available balance                       -230.00",
+            "  Interest accrued for Day 6              0.19",
+            "  ACC-001 final           250.00      250.00      650.00      465.00      465.00      466.02",
+            "  ACC-001  fees standing now: 0.00",
         )
         val lines = text.lines()
         for (expected in expectedLines) assertTrue(expected in lines, "missing line: $expected")
