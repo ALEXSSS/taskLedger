@@ -62,7 +62,7 @@
                     <mainClass>ledger.MainKt</mainClass>
                 </configuration>
                 <executions>
-                    <!-- ./mvnw -q test-compile exec:java@scale prints the timings quoted in task2/ARCHITECTURE.md -->
+                    <!-- ./mvnw -q test-compile exec:java@scale prints the table of timings in task2/ARCHITECTURE.md -->
                     <execution>
                         <id>scale</id>
                         <goals>

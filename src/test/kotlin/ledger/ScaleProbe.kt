@@ -3,57 +3,55 @@ package ledger
 import java.util.Locale
 
 /**
- * The timings quoted in task2/ARCHITECTURE.md, section 1. Not a test: it asserts nothing about
- * speed and `./mvnw test` does not run it. Run it with
- *
- *     ./mvnw -q test-compile exec:java@scale
- *
- * Every row is one run on a fresh ledger, all in the same JVM: wall-clock time, no deliberate
- * warm-up, no repetition. The whole probe takes a minute or two. Read the growth from one row to
- * the next; the absolute figures belong to the machine and the moment.
+ * Not a test. Prints the table of timings in task2/ARCHITECTURE.md, section 1; takes about a minute:
+ * `./mvnw -q test-compile exec:java@scale`
  */
 fun main() {
     println("The brief's stream a hundred times over, on a hundred pairs of accounts:")
     println("  " + hundredCopiesOfTheBrief())
     println()
-    println("One credit, one authorization and one settlement per account per day, for six days:")
-    println("  accounts  events  one authorization  taking the events in  six end-of-day runs")
-    for (accounts in listOf(100, 200, 400)) println("  " + sixDays(accounts, withCards = true))
-    println()
-    println("The same 400 accounts with the credits only:")
-    println("  accounts  events  one authorization  taking the events in  six end-of-day runs")
-    println("  " + sixDays(400, withCards = false))
+    println("One credit, one authorization and one settlement per account per day.")
+    println("  accounts  days  events  one authorization  all intake  all closes  the last close  its report")
+    run(400, days = 6)   // not shown: the first run is slower than the rest
+    println("  More accounts, six days:")
+    for (accounts in listOf(400, 800, 1600)) println("  " + run(accounts, days = 6))
+    println("  More history, forty accounts:")
+    for (days in listOf(60, 120, 240)) println("  " + run(40, days))
 }
 
-/** Feeds [accounts] accounts for six days and times the intake, the closes and the Day 6 authorizations. */
-private fun sixDays(accounts: Int, withCards: Boolean): String {
+private fun run(accounts: Int, days: Int): String {
     val all = (1..accounts).map { Account("A%04d".format(it), Currency.AED) }
     val ledger = Ledger(all)
     var intake = 0L
     var closes = 0L
+    var lastClose = 0L
     var lastDayAuthorizations = 0L
-    for (day in 1..6) {
+    for (day in 1..days) {
         val start = System.nanoTime()
         for (account in all) {
             ledger.submit(Credit("C-$day-${account.id}", day, account.id, aed("100.00"), day))
-            if (withCards) {
-                val asked = System.nanoTime()
-                ledger.submit(Authorization("A-$day-${account.id}", day, account.id, "Auth-$day-${account.id}", aed("50.00"), day))
-                if (day == 6) lastDayAuthorizations += System.nanoTime() - asked
-                ledger.submit(Settlement("S-$day-${account.id}", day, account.id, "Auth-$day-${account.id}", aed("40.00"), day))
-            }
+            val asked = System.nanoTime()
+            ledger.submit(Authorization("A-$day-${account.id}", day, account.id, "Auth-$day-${account.id}", aed("50.00"), day))
+            if (day == days) lastDayAuthorizations += System.nanoTime() - asked
+            ledger.submit(Settlement("S-$day-${account.id}", day, account.id, "Auth-$day-${account.id}", aed("40.00"), day))
         }
         val taken = System.nanoTime()
         ledger.closeDay()
+        lastClose = System.nanoTime() - taken
         intake += taken - start
-        closes += System.nanoTime() - taken
+        closes += lastClose
     }
     check(ledger.events.none { it.outcome == Outcome.REJECTED }) { "the probe's own events must all be accepted" }
-    val oneAuthorization = if (withCards) "%.1f ms".format(Locale.ROOT, lastDayAuthorizations / 1e6 / accounts) else "-"
-    return "%8d  %6d  %17s  %20s  %19s".format(Locale.ROOT, accounts, ledger.events.size, oneAuthorization, seconds(intake), seconds(closes))
+    val asked = System.nanoTime()
+    ledger.report(days)
+    val report = System.nanoTime() - asked
+    return "%8d  %4d  %6d  %17s  %10s  %10s  %14s  %10s".format(
+        Locale.ROOT, accounts, days, ledger.events.size, "%.2f ms".format(Locale.ROOT, lastDayAuthorizations / 1e6 / accounts),
+        seconds(intake), seconds(closes), "%.0f ms".format(Locale.ROOT, lastClose / 1e6), seconds(report),
+    )
 }
 
-/** A hundred copies of the brief's ten events, each copy on its own pair of accounts, in the brief's order. */
+/** Each copy has its own pair of accounts. */
 private fun hundredCopiesOfTheBrief(): String {
     val copies = 1..100
     val accounts = copies.flatMap { listOf(Account("X$it", Currency.AED), Account("Y$it", Currency.BHD)) }

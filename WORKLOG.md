@@ -1,14 +1,40 @@
+
+
+#  **Time spent**
+
+1) I let UI draft the first implementation and business requirements (so it took some time as it was constantly analyzed by subagents that all requirements are fulfilled)
+2) The next day, I reviewed the whole solution trying to deal with ambiguities more(business requirements), made a few changes, and ran it through my harness again, which took around 2-3 hours.
+
+- AI work: 5-6 hours 
+- Human review: 1-2 hours
+- **Total: around 6-8 hours**
+
+I left the commits unsquashed as you asked and logged all decisions made by both me and AI.
+
+**What I'd do differently with more time**
+
+In a real-life scenario, I would rely less on the LLM and work in these stages:
+
+1. **Requirements (1-2 weeks for a task this size):** Follow a spec-driven (SDD) approach, gathering all the necessary requirements and discussing them carefully with my team. LLM use would be mostly limited to consulting legal documents.
+2. **Tests (2-3 days):** Build a thorough test suite that locks in those requirements (TDD).
+3. **Architecture (2-3 days):** Prepare the final architecture proposal (work of human and LLM here).
+4. **Implementation (1 day mostly for human review):** Implement it with the help of an LLM, with the review converging on the final product.
+
+# BELOW EVERYTHING LOGGED AUTOMATICALLY BY LLM
+
 # WORKLOG
 
 Times are local wall-clock (UTC+3) and come from the machine: `date` output, file timestamps or
 commit times. The entries up to 19:34 were written at 19:35, when this file was created, from the
 file timestamps of the steps they describe. Every later entry was written at the time it shows.
-Earlier entries were reworded twice for accuracy of wording (three at 20:17, one at 20:42); no fact
-and no time was changed.
+Four earlier entries were reworded: three at 20:17, from the first person to neutral wording, and one
+at 20:42, which took back the words "by hand" (18:37). No time was changed.
 
 The work was done with an AI coding assistant (Claude Code), as the brief permits: the assistant
 wrote and ran the code and the checks under instruction. Each entry records a step at the time it
-was taken, with the reasoning, including the steps that turned out wrong.
+was taken, with the reasoning, including the steps that turned out wrong. The independent reviews
+and "readers" in the entries below were further sessions of the same assistant, each started fresh
+and given the brief and the repository but none of the work that had led to them.
 
 ## 2026-12-26
 
@@ -129,6 +155,7 @@ was taken, with the reasoning, including the steps that turned out wrong.
     at 20:14);
   - on the last day the fee run never saw the interest credit valued that day, so a day that
     closed at +1.50 could keep its fee. The fees are looked at once more after the credit.
+
   The report now shows interest restatements the way it shows balance restatements, and prints
   each evening's provisional accrual next to the final schedule. 88 green.
 - **20:37** — The failing test, second version. The review pointed out that the first one asserted Auth-B
@@ -164,6 +191,7 @@ was taken, with the reasoning, including the steps that turned out wrong.
     times slower. Section 1 is rewritten on those figures; the checkpoint now says what it must
     carry for the duplicate checks; the one control has a number (start at zero) and admits what
     it does not stop.
+
   A non-clean build had shown one test too many (a stale class). Counts from a clean build:
   88 run, 1 failed by design; 87 green.
 - **20:58** — Reading the end-of-day code once more after the last change: the figure shown beside a fee
@@ -188,3 +216,7 @@ was taken, with the reasoning, including the steps that turned out wrong.
   and after: every commit keeps its content, its message and both of its timestamps; only the
   hashes differ. Nothing had been pushed before. Published at github.com/ALEXSSS/taskLedger with
   this commit.
+
+## 2026-12-27
+
+review by human and final commit

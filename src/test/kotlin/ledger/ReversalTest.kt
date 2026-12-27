@@ -6,11 +6,7 @@ import kotlin.test.assertTrue
 
 class ReversalTest {
 
-    /**
-     * Day 5 is open and holds a debit back-valued to Day 2. The reversals below arrive on the same
-     * day, before the Day 5 end-of-day run, so these tests see the reversal alone; what the fee run does
-     * with an overdraft that survives the night is covered in FeeRunTest.
-     */
+    /** Day 5 is still open, so no fee has been assessed yet. */
     private fun ledgerWithBackValuedDebit(): Ledger {
         val ledger = newLedger()
         ledger.submit(credit("E1", day = 1, amount = "1200.00"))
@@ -41,9 +37,8 @@ class ReversalTest {
         ledger.submit(debit("E7", day = 5, amount = "620.00", valueDate = 3))
         val entriesBefore = ledger.entries.size
 
-        // Earlier: Days 2 would show 620.00 that was never in the account, and earn interest on it.
+        // One day earlier, Day 2 would have 620.00 that was never there. Later, Days 3 and 4 would stay short.
         val earlier = ledger.submit(reversal("R1", day = 5, of = "E7", valueDate = 2))
-        // Later: Days 3 and 4 would stay as the debit made them, overdraft fees included.
         val later = ledger.submit(reversal("R2", day = 5, of = "E7", valueDate = 5))
 
         for (record in listOf(earlier, later)) {
@@ -61,8 +56,7 @@ class ReversalTest {
         ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
         val again = ledger.submit(reversal("E11", day = 5, of = "E7", valueDate = 2))
 
-        assertEquals(Outcome.REJECTED, again.outcome)
-        assertTrue("already been reversed" in again.detail)
+        assertRejected(again, "already been reversed")
         assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 5))
     }
 
@@ -74,10 +68,8 @@ class ReversalTest {
         val unknown = ledger.submit(reversal("R1", day = 1, of = "E404"))
         val rejected = ledger.submit(reversal("R2", day = 1, of = "BAD"))
 
-        assertEquals(Outcome.REJECTED, unknown.outcome)
-        assertTrue("no event E404 to reverse" in unknown.detail)
-        assertEquals(Outcome.REJECTED, rejected.outcome)
-        assertTrue("nothing to reverse" in rejected.detail)
+        assertRejected(unknown, "no event E404 to reverse")
+        assertRejected(rejected, "nothing to reverse")
         assertTrue(ledger.entries.isEmpty())
     }
 
@@ -87,8 +79,7 @@ class ReversalTest {
         ledger.submit(reversal("E9", day = 5, of = "E7", valueDate = 2))
         val record = ledger.submit(reversal("R2", day = 5, of = "E9", valueDate = 2))
 
-        assertEquals(Outcome.REJECTED, record.outcome)
-        assertTrue("only a credit or a debit can be reversed" in record.detail)
+        assertRejected(record, "only a credit or a debit can be reversed")
     }
 
     @Test
@@ -96,8 +87,7 @@ class ReversalTest {
         val ledger = ledgerWithBackValuedDebit()
         val record = ledger.submit(Reversal("R1", 5, BHD_ACCOUNT, "E7", 2))
 
-        assertEquals(Outcome.REJECTED, record.outcome)
-        assertTrue("belongs to another account" in record.detail)
+        assertRejected(record, "belongs to another account")
     }
 
     @Test

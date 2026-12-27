@@ -1,12 +1,11 @@
 # REJECTED
 
-Two parts: the acceptance criteria I refuse, and the approaches I started with and dropped.
+Part 1: the acceptance criteria I refuse. Part 2: the approaches I dropped along the way.
 
 ## Part 1 — Acceptance criteria
 
-The brief says some of its eight criteria are wrong. Four are. Every criterion, accepted or refused,
-has a test named `criterion N …` in
-[`AcceptanceCriteriaTest`](src/test/kotlin/ledger/AcceptanceCriteriaTest.kt).
+Four of the eight criteria are wrong: 2, 6, 7 and 8. Each criterion, accepted or refused, has a test named
+`criterion N …` in [`AcceptanceCriteriaTest`](src/test/kotlin/ledger/AcceptanceCriteriaTest.kt).
 
 | # | Criterion, shortened | Verdict | In one line |
 |---|---|---|---|
@@ -15,7 +14,7 @@ has a test named `criterion N …` in
 | 3 | The Day 4 settlement of Auth-A must be accepted | Accepted | An approved hold of 200.00 is settled for 185.00 |
 | 4 | A settlement naming an unknown authorization is rejected; funds stay | Accepted, with a note | No hold, so nothing to settle |
 | 5 | If Auth-B is approved, its hold lowers available but not ledger balance | Accepted, never triggered | True as a rule; in this stream Auth-B is declined |
-| 6 | After E9, all balances and fees return to their pre-E7 values | **Refused** | E9 returns 620.00 and nothing else |
+| 6 | After E9, all balances and fees return to their pre-E7 values | **Refused** | E9 itself returns 620.00; the fees come back only by later entries, and nothing is undone |
 | 7 | The three BHD instalments must each be 3.334 | **Refused** | 3 × 3.334 = 10.002, not 10.000 |
 | 8 | A remainder between the accruals and the capitalised total is discarded | **Refused** | Contradicts the rule that they sum exactly |
 
@@ -23,8 +22,8 @@ has a test named `criterion N …` in
 
 > E7 causes exactly one overdraft fee to be assessed, on Day 2.
 
-E7 is a debit of 620.00 that arrives on Day 5 and is valued Day 2. At the end of Day 5 every day it
-reaches is looked at again:
+E7 arrives on Day 5 and is valued Day 2, so that evening Days 2 to 4 are checked again, and Day 5 for
+the first time:
 
 | Day | Closing before that day's fee | Fee | Closing after |
 |---|---|---|---|
@@ -35,194 +34,203 @@ reaches is looked at again:
 
 Three fees, not one.
 
-- Day 3 is a near miss: 30.00 before the Day 2 fee is counted, 5.00 after. Still not negative.
-- Days 4 and 5 are not overdrawn because of the Day 2 fee. On principal alone they stand at
-  −155.00 (1,200.00 − 950.00 − 620.00 + 400.00 − 185.00). The settlement of Auth-A on Day 4 takes
-  the account back below zero and nothing brings it up again.
-- Without E7 the stream produces no fee at all, so all three are E7's.
-- If a day were only ever assessed once, at its own close, E7 would cause one fee, but for Day 5
-  and not for Day 2. The criterion is wrong under that reading too.
+- Day 3 just escapes: it closes at 5.00.
+- Days 4 and 5 would be overdrawn even without the Day 2 fee: they stand at −155.00.
+- Without E7 there would be no fee at all, so all three are caused by E7.
+- If each day were assessed only once, at its own close, there would be one fee, but for Day 5, not Day 2.
+  The criterion is wrong then too.
 
-There is one reading under which the criterion comes out true, and I do not think it holds. Read
-"once per day per account" as a cap of one fee per account per *end-of-day run*, oldest day
-first. The Day 5 run then charges Day 2 only, and E9 arrives before the next run can charge
-Day 4. But the rule goes on "when *that day's* closing ledger balance is negative": the day that
-is counted once is the overdrawn day, and Days 4 and 5 are overdrawn days. Under the cap they
-would simply be charged a day late, and "exactly one" would be an accident of E9's timing, not
-something E7 causes. (`tools/alternatives.py` runs this reading: one fee, for Day 2.)
-
-The ledger posts three `FEE` entries on Day 5, value-dated Day 2, Day 4 and Day 5.
+**One reading makes it true**, and I do not accept it: "once per day per account" as one fee per
+*end-of-day run*. Day 5's run would charge only Day 2, and E9 would arrive before the next one. But the
+rule counts "*that day's* closing ledger balance", so the day that matters is the overdrawn day, and
+Days 4 and 5 are overdrawn too. Under that reading they would only be charged later, and "exactly one"
+would depend on when E9 happens to arrive. (`tools/alternatives.py` runs this case.)
 
 ### Criterion 6 — refused
 
 > After E9, all balances and fees return to their pre-E7 values.
 
-"Pre-E7" is the state just before E7 arrived: Day 4 closed at 465.00, no fee had ever been
-assessed, no hold was open.
+"Pre-E7" is the state just before E7: Day 4 closed at 465.00, no fees, no open holds.
 
-E9 is one entry: +620.00 valued Day 2. The three fees E7 caused are separate entries, and E9 does
-not touch them. What happens to them is the one thing the brief leaves open: its rule says when a
-fee is assessed and nothing about undoing one. The criterion fails whichever way that is decided.
+E9 is one entry of +620.00. It does not touch the three fees. The brief says when a fee is assessed, not
+when it is given back, so what happens to them is a decision. I compare three:
 
-- **If an assessed fee is final,** the account ends 75.10 short for good: the three fees, and
-  0.10 of interest they cost. Balances do not return.
-- **If a fee follows the restated balance,** which is what I built (AMBIGUITIES.md, B5), the
-  figures do come back, but not by E9 and not "after E9". Right after E9 the balance is 390.00
-  with three fees standing. They are compensated by three more entries that the end-of-day run
-  writes that evening. Until then an authorization would be decided on 390.00.
+| Decision | Right after E9 | After Day 6's fee run | Criterion |
+|---|---|---|---|
+| Fees are final | 390.00 | 390.00; the account stays 75.10 short (the fees and 0.10 of interest) | false |
+| Fees follow the balance, that evening (**as built**, B5 and B6) | 390.00, three fees standing | 465.00, no fee standing | true of the net figures, from the evening |
+| Fees follow the balance, at once | 465.00, no fee standing | the same | true of the net figures, at once |
 
-And two things hold under either choice:
+I refuse it for three reasons.
 
-- **Nothing "returns" in an append-only ledger.** The journal now holds E7's debit, E9's credit,
-  three fees and three reversals; before E7 it held none of them. The Day 5 report (−230.00,
-  three fees assessed) was issued and stands as issued. A ledger that satisfied the criterion
-  literally, with the fees gone, would have had to delete entries.
-- **Auth-B stays declined.** It was refused on Day 5 because E7 had the available balance below
-  zero. It is not a "balance" or a "fee", so it sits outside the criterion's wording, but it is
-  the part of E7 that reached the customer. The failing test in the suite is about this.
+- **The brief's rules do not make it true.** They never give a fee back; a ledger that adds nothing to them
+  ends 75.10 short. Here the figures return because of two decisions of mine: a fee follows the
+  restated balance (B5), and a give-back counts from the day of the fee it undoes (B6). The 390.00 in
+  between is also my choice, so I do not hold it against the criterion.
+- **Nothing "returns" in an append-only ledger.** E7, E9, the three fees and their three reversals all stay in
+  the journal, and the Day 5 report still shows −230.00 and three fees. The values are restored by
+  compensation.
+- **Auth-B stays declined.** That is neither a balance nor a fee, but it is what reached the customer. The
+  failing test is about this.
 
-The strongest argument for the criterion: E9 carries E7's own value date, the fee rule is defined
-on value-dated balances, so a correct ledger must bring the fees to zero, and then every balance
-and fee *value* is back. I agree about the values, and by the end of Day 6 that is what this
-ledger shows. I still refuse the criterion as written, because "all … return … after E9" is false
-at the moment it names, and reads as "undone" where the truth is "compensated".
+**The best argument for it:** E9 carries E7's value date, and the fee rule uses value-dated balances, so the
+rule itself already gives the fees back. I do not think it goes that far: it says nothing about a fee
+already in the journal. Whoever reads it that way will find that the values in this ledger agree with
+them by the end of Day 6. We then differ only on the words "all" and "return".
 
-What I can stand behind instead: *after the end-of-day run of Day 6, the value-dated closing
-balances of Days 1 to 5 equal what they would have been without E7 and no fee stands against the
-account; every entry E7 caused is still in the journal, and decisions taken in the meantime are
-not revisited.*
+**What this ledger does guarantee:** after the fee run of Day 6, Days 1 to 5 close where they would have
+without E7, and no fee stands. Every entry E7 caused is still in the journal, and decisions made in the
+meantime are not revisited.
 
 ### Criterion 7 — refused
 
 > The three BHD instalments in E10 must each be BHD 3.334.
 
-3 × 3.334 = 10.002. E10 credits 10.000, so this would create 0.002 BHD that nobody paid in.
-Three *equal* instalments do not exist: 10.000 / 3 = 3.3333…, and BHD has three decimals. The
-ledger posts 3.333 + 3.333 + 3.334 = 10.000, exactly the amount of E10.
+3 × 3.334 = 10.002. E10 credits 10.000, so 0.002 BHD would come from nowhere. 10.000 does not divide into
+three equal amounts of three decimals. The ledger posts 3.333 + 3.333 + 3.334 = 10.000.
 
 ### Criterion 8 — refused
 
 > If the rounded daily interest accruals do not sum to the capitalized total, the remainder is
 > discarded.
 
-The brief's own rule says the rounded daily accruals *must sum exactly* to the capitalised total.
-A remainder that is thrown away is a sum that does not match.
+The brief also says that the rounded accruals *must sum exactly* to the total. If a remainder is thrown
+away, they do not.
 
-The remainder is not hypothetical. On ACC-001 the six days earn 10, 10, 26, 18.6, 18.6 and 18.6
-fils: 101.8 in total, so the interest is 1.02. Rounded one day at a time they are 10, 10, 26, 19,
-19, 19 = 103 fils. A ledger that rounds each day on its own and capitalises the rounded total has
-a 0.01 difference to "discard", either by paying 1.03 for 1.018 of interest, or by paying 1.02
-while its own daily records say 1.03.
+And there is a remainder. On ACC-001 the six days earn 10, 10, 26, 18.6, 18.6 and 18.6 fils, 101.8 in all,
+so 1.02 is due. Rounded day by day they come to 103 fils. A ledger that works this way either pays 1.03,
+or pays 1.02 while its own daily records say 1.03.
 
-The ledger carries the rounding remainder from each day into the next instead: 0.10, 0.10, 0.26,
-0.19, 0.18, 0.19 = 1.02. Each accrual is a whole number of fils, they add up to the capitalised
-credit, and there is no remainder.
+This ledger carries the remainder into the next day: 0.10, 0.10, 0.26, 0.19, 0.18, 0.19 = 1.02. There is
+nothing left to discard.
 
 ### Notes on the criteria I accept
 
-- **Criterion 1.** −370.00 only if the Auth-A hold is kept out of the ledger balance and the Day 3
-  credit is kept out of Day 2. Both follow from the brief's definition of a closing balance.
-- **Criterion 3.** The settlement is for less than the hold. The whole 200.00 hold is released,
-  so 15.00 goes back to the available balance (AMBIGUITIES.md, D4).
-- **Criterion 4.** Accepted as a rule of *this* ledger: the brief defines no way for money to
-  leave an account on a card transaction without an approved hold, and nothing in its rules
-  contradicts the criterion. Two caveats. First, its wording: a hold is never "in the ledger", so
-  I read it as "no approved authorization on record"; the ledger is stricter than the criterion
-  and also refuses to settle an authorization that was declined or is already settled. Second,
-  the real world: card schemes do let a merchant present a transaction that was never authorized
-  online, and the issuer normally has to pay it, with only a limited right to dispute it
-  afterwards. Had the brief meant that, E6 would take 180.00 and Day 4 would close at 285.00.
-- **Criterion 5.** Correct as a rule and tested on a stream without E7, where Auth-B is approved:
-  the ledger balance stays 465.00 and the available balance drops to 375.00. In the stream as
-  given the "if" is false. E7 arrives first on Day 5, the available balance is −155.00, and
+- **Criterion 1.** True only if the hold of Auth-A is not a ledger entry and the Day 3 credit does not count
+  on Day 2. Both follow from the brief's definition.
+- **Criterion 3.** The settlement is below the hold, so the whole hold is released and 15.00 becomes
+  available again (AMBIGUITIES.md, D4).
+- **Criterion 4.** The rules are silent here and the criterion prescribes a behaviour, so a ledger can simply
+  adopt it. (Criterion 6 is different: it claims a result that the rules do not produce.) Two notes. I read
+  "not present in the ledger" as "no approved authorization of this account on record", so a declined or
+  settled one, or one of another account, is refused too. And in real card schemes a merchant may present
+  a transaction that was never authorized: the issuer normally has to pay, with a limited right to
+  dispute it. Then Day 4 would close at 285.00.
+- **Criterion 5.** True as a rule, and tested without E7: the ledger balance stays 465.00 and the available
+  balance drops to 375.00. In the stream as given, E7 arrives first, the available balance is −155.00 and
   Auth-B is declined.
 
 ## Part 2 — Approaches abandoned
 
-Grouped by when they were dropped; times are from WORKLOG.md. Items 8 to 11 were considered and
-set aside at the plan review, before any code was written.
+Times are from WORKLOG.md. Items are in the order they were dropped, except 8 to 11, which were set
+aside before any code was written. The reviewers were fresh sessions of the AI assistant that had not
+seen the work.
 
-1. **Summing six independently rounded daily accruals (plan, dropped 19:03).** The first plan had
-   interest at 1.03. Computing the exact figure (1.018) showed that this overstates by more than
-   a fils and is exactly the remainder criterion 8 talks about. Replaced by carrying the
-   remainder forward.
-2. **My first argument against criterion 6 (plan, dropped 19:03).** I had written that at the end
-   the available balance is 465.00 where it "should" be 375.00, because without E7 Auth-B would
-   have been approved. That compares with a world in which E7 never happened. The criterion talks
-   about the state before E7, where the available balance was also 465.00. The argument proved
-   nothing and was replaced.
-3. **`BigDecimal` for money (plan, dropped 19:36 before any code).** `BigDecimal` equality depends
-   on scale, so 1.0 and 1.00 are different values. Whole fils in a `Long` cannot be stored at the
-   wrong precision and need no rounding mode for addition.
-4. **A mutable table of authorization states (dropped 19:40).** The first design kept an
-   "authorization book" updated on every event. A second copy of state can disagree with the log
-   it came from. The state is now read off the event log each time it is needed.
-5. **Tests that let an overdraft survive a night (dropped 19:43).** When the fee run went in, four
-   older tests of reversals and settlements failed: their scenarios crossed a day boundary while
-   overdrawn and a fee appeared that the expectations did not have. The code was right. I moved
-   those scenarios inside one day so they test only what their names say.
-6. **An append-only accrual journal (dropped 19:44).** I considered booking one accrual record per
-   day, plus correction records every time a back-valued entry changed a past balance. It
-   produces the same numbers with a second journal to keep consistent, and the brief asks for a
-   single interest credit. The schedule is derived from the balances instead. The price is that
-   the figure shown for a day on its own evening is provisional (AMBIGUITIES.md, C4).
-7. **Reading the Day 6 balance in fee tests (dropped 19:44).** Two fee tests asserted the final
-   Day 6 balance and broke when capitalisation was added (466.02 instead of 465.00). They now
-   read the balance after fees from the end-of-day report.
-8. **"A fee, once assessed, is final" (considered during plan review, not built).** Simpler: no
-   compensating entries. It leaves the customer 75.00 of fees out of pocket for a debit the bank took
-   back in full, and leaves fees standing against days that are no longer overdrawn. Final
-   balance would be 390.92 instead of 466.02.
-9. **"A day is assessed once, at its own close" (considered during plan review, not built).** No
-   retroactive fees at all: E7 would cost one fee, for Day 5. It does not fit criterion 1, which
-   I accept and which evaluates Day 2 again at the end of Day 5, "before any fee is assessed".
-10. **Posting the orphan settlement as a forced debit (considered during plan review, not
-    built).** See the note on criterion 4.
-11. **Sorting the stream by booked day before replaying it (considered, not built).** It would
-    hide the late arrival of E10. The brief says to replay in the order given. A test shows the
-    final numbers are the same either way.
-12. **A failing test on "a reported closing balance never changes" (dropped 19:50).** It fails
-    against this design too, but it is a weaker statement of the same root cause as the test I
-    kept, so it went into the architecture note instead.
-13. **Letting a reversal carry any value date (dropped 20:14).** While trying variations of the
-    stream I valued E7 on Day 5 and left its reversal on Day 2. The ledger accepted it and showed
-    620.00 in Days 2 to 4 that had never been there, with 0.74 of interest on top. From then on a
-    reversal valued before its original was refused; item 21 closes the other direction.
+**While planning and building**
 
-The rest came out of an independent review of the finished code (20:37).
+1. **Rounding each day's interest and adding it up (dropped 19:03).** It gives 1.03 for an exact 1.018.
+   Replaced by carrying the remainder forward.
+2. **My first argument against criterion 6 (dropped 19:03).** I said the available balance "should" be
+   375.00 and not 465.00, because without E7 Auth-B would have been approved. But the criterion speaks
+   of the state before E7, when it was also 465.00.
+3. **`BigDecimal` for money (dropped 19:36).** It treats 1.0 and 1.00 as different and accepts any number
+   of decimals. Whole fils in a `Long` do neither. It is still used to read and print amounts, and for the
+   exact interest, which has fractions of a fils.
+4. **A stored table of authorization states (dropped 19:40).** A second copy can disagree with the event
+   log. The state is read from the log instead.
+5. **Tests that stayed overdrawn overnight (dropped 19:43).** When fees were added, four older tests failed
+   because a fee now appeared. The code was right, so I kept those tests within one day.
+6. **A journal of daily accruals (dropped 19:44).** Same numbers, one more list to keep consistent, and
+   the brief asks for a single credit (AMBIGUITIES.md, C4).
+7. **Checking the final Day 6 balance in fee tests (dropped 19:44).** Interest changed it (466.02 for
+   465.00, 390.26 for 390.00). The tests now read the balance after fees.
+8. **"A fee is final" (not built).** The customer would lose 75.00 in fees for a debit the bank took back.
+   ACC-001 would end at 390.92.
+9. **"A day is assessed only once" (not built).** A late debit would avoid the fee. It also fits badly
+   with criterion 1 (AMBIGUITIES.md, B2).
+10. **Paying the settlement that has no authorization (not built).** See criterion 4 above.
+11. **Sorting the stream by booked day (not built).** It hides that E10 is late. The final numbers are the
+    same (tested).
+12. **A failing test on "a reported balance never changes" (dropped 19:50).** It fails for the same reason
+    as the test I kept, but shows less.
+13. **A reversal valued before its original (dropped 20:14).** It put 620.00 into days where the money had
+    never been, with 0.74 of interest. Item 21 closes the other direction.
 
-14. **Letting any event move the clock.** The day advanced before the event was validated, so one
-    stray event stamped "Day 7" closed all six days and capitalised interest, and was only then
-    rejected. An event is now checked for form first, and a malformed one changes nothing.
-15. **Forward value dates.** I had accepted an entry valued after its booked day. The review
-    showed the hole: a debit booked today and valued in two days is invisible to an authorization
-    in between. The brief has no such event, so they are now refused rather than half supported.
-16. **A settlement valued before its authorization.** The same mistake as item 13, in another
-    handler: it overdrew days before the customer had spent anything. Now refused.
-17. **Fees before interest, and no second look.** On the last day the fee run came before the
-    interest credit and never saw it, so an account at −0.50 that earned 2.00 kept a fee for a
-    day it closed at +1.50. The fees are now looked at once more after the credit.
-18. **The first version of the failing test.** It asserted that Auth-B should end up approved,
-    and its own comment said that this must never be made true. A test that cannot be passed
-    without doing something wrong tests nothing about the design. It now asserts the part that
-    is missing and could be built: the report should flag a decision taken on a balance that was
-    later withdrawn.
-19. **Two "executable" checks that only did arithmetic.** `NumbersTest` asserted that E7 reaches
-    back three days and E9 four, and called it evidence about a back-value limit the ledger does
-    not have. Removed; NUMBERS.md states the arithmetic as arithmetic.
-20. **"Three decisions move the final balance."** Seven do. AMBIGUITIES.md now lists all of them,
-    and `tools/alternatives.py`, a second model that shares no code with the ledger, reproduces
-    each figure. One figure was also wrong: interest frozen at each evening's balance is 0.83,
-    not 0.84.
+**After an independent review (20:37)**
 
-And from a second reader who played the examiner (20:45):
+14. **Letting any event move the clock.** A stray "Day 7" event closed all six days before it was
+    rejected. Form is now checked first.
+15. **Accepting future value dates.** An authorization could not see a debit already booked for later. Now
+    refused.
+16. **A settlement valued before its authorization.** It overdrew days on which nothing had been spent. Now
+    refused.
+17. **Not looking at fees again after interest.** An account at −0.50 that earned 2.00 kept a fee for a day
+    it closed at +1.50. First solved with a second look at the fee; item 37 replaced that.
+18. **The first failing test.** It asked for Auth-B to become approved, which must never happen. The test
+    now asks for something that should be built: a flag on the decision.
+19. **Two tests that only did arithmetic.** They checked numbers, not the ledger. Removed.
+20. **"Three decisions move the final balance."** Seven did by that evening's count, and later reviews
+    found more (the limit in A6 at 00:30, then items 29, 31 and 43). `tools/alternatives.py` now computes
+    each one. One figure was also wrong: 0.84 should have been 0.83.
 
-21. **A reversal valued later than its original.** Item 13 closed one direction only. The other,
-    still allowed, was the one that costs the customer: E9 valued Day 6 would have left all three
-    fees standing. A reversal must now carry the original's value date; money given back from a
-    later date is a new credit.
-22. **Claiming the slow part without measuring it.** The architecture note blamed the fee run for
-    the end-of-day cost. Measured, rebuilding the authorization states is the larger term by two
-    orders of magnitude. The note now carries the measurements.
-23. **A report that never printed −370.00.** The figure of criterion 1 existed only in a test.
-    Each fee line now shows the closing balance the fee was decided on.
+**After a second reviewer, playing the examiner (20:45)**
+
+21. **A reversal valued after its original.** E9 valued Day 6 would have left all three fees standing. A
+    reversal must now carry the original's value date.
+22. **Naming the slow part without measuring it.** I had blamed the fee run. Measured, rebuilding the
+    authorizations took about a hundred times longer. Item 35 fixes it.
+23. **A report that never showed −370.00.** The figure of criterion 1 appeared only in a test. Each fee
+    line now shows the balance it was decided on.
+
+**After publication (2026-12-27, 00:30)**
+
+24. **"Criterion 6 fails whichever way fees are decided."** Too strong: if fees were given back at once, the
+    figures would return at once. The verdict stands on the reasons given above.
+25. **Recognising a repeated message by its text.** An overdrawn BHD account could be reported twice for
+    one day, or not at all when the overdraft came back. The report now compares each day's balance with
+    what it was the evening before.
+26. **Dropping every comma from an amount.** `1,5` was read as 15.00. A comma is now refused.
+27. **Timings with no program behind them.** The program was not in the repository. `ScaleProbe.kt` now is.
+28. **"Hand-calculated" expected numbers.** The assistant worked them out before the code. The text now
+    says so.
+
+**Later the same night (03:01 and 03:37)**
+
+29. **"Eight alternatives move the final balance."** A ninth: interest taken before the fees of the earlier
+    days are given back gives 465.92 (B10).
+30. **A guess written as a measurement.** NUMBERS.md said that at half the widths "half of the lines" of the
+    report would be too long. Counted, it is 73 of 242.
+31. **"Nine alternatives, and no tenth."** I had checked the list of decisions, but one was only in the
+    code: the day a give-back counts from (B6, 465.95). Checking the code gave one more: rounding the
+    interest down (C3, 466.01). The documents no longer give a count.
+
+**From six days to a real ledger (15:06 and 15:24)**
+
+32. **Checking every day for fees, every evening.** For six days that is fine; with years of history it is
+    not. The run now starts at the earliest new value date. Two shortcuts would be wrong. Checking
+    only that one day misses the days after it: E9 would give back the fee for Day 2 and leave those for
+    Days 4 and 5. Checking only after a reversal misses late debits, and E7 is one.
+33. **Interest credited once and never corrected.** In a ledger that runs on, a late entry would leave it
+    wrong for good. The difference is now posted (AMBIGUITIES.md, C8).
+34. **Six days built into the core.** The window is now a setting of the replay.
+35. **Searching the whole log for each authorization.** A few passes for all of them give the same answer. At
+    400 accounts one authorization went from 12 ms to about 0.2 ms.
+
+**Making the code shorter (17:20)**
+
+36. **Separate passes for past days, corrections and the last day.** One walk over the days does all of it.
+37. **Looking at the fee twice on the last day** (item 17). When the interest lifted that day out of
+    overdraft, a fee was written and taken back the same evening. Now the interest is credited before the fee of that day, and
+    the fee is decided once.
+38. **Keeping the report of every evening.** Each repeated the figures of all earlier days. With forty accounts
+    they filled 512 MB by Day 842. A past evening is now computed from the two lists and comes out the same.
+39. **"The failing test needs figures that the ledger does not keep."** Wrong: the two lists have them all. The
+    ledger just never looks back at a decision, and the test now says so.
+40. **My own code for rounding and for reading amounts.** The standard `BigDecimal` does both. Amounts are still
+    stored as whole fils.
+41. **Exceptions for refused events.** A check that failed threw one and `submit` caught it. A check is now a
+    line "condition → reason", and nothing is thrown.
+42. **Eleven tests that repeated others.** Without them the suite still catches all 109 deliberate mistakes I
+    tried.
+43. **Two more alternatives that stood in the text and not in the table:** a hold that reduces the interest
+    (C1, 465.86) and a settlement valued on the day of its authorization (D11, 465.87).

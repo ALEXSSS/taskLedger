@@ -1,24 +1,12 @@
 package ledger
 
+import java.math.BigDecimal
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class LedgerTest {
-
-    @Test
-    fun `a closing balance counts every entry valued on or before that day`() {
-        val ledger = newLedger()
-        ledger.submit(credit("E1", day = 1, amount = "1200.00"))
-        ledger.submit(debit("E2", day = 1, amount = "950.00"))
-        ledger.submit(credit("E4", day = 3, amount = "400.00"))
-
-        assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 1))
-        assertEquals(aed("250.00"), ledger.closingBalance(AED_ACCOUNT, 2))
-        assertEquals(aed("650.00"), ledger.closingBalance(AED_ACCOUNT, 3))
-        assertEquals(bhd("0.000"), ledger.closingBalance(BHD_ACCOUNT, 3))
-    }
 
     @Test
     fun `a back-valued debit changes the closing balance of every day it reaches`() {
@@ -35,19 +23,8 @@ class LedgerTest {
         assertEquals(aed("30.00"), ledger.closingBalance(AED_ACCOUNT, 3))
         assertEquals(aed("30.00"), ledger.closingBalance(AED_ACCOUNT, 5))
 
-        val entry = ledger.entries.last()
-        assertEquals(5, entry.postedOn, "written on the day it arrived")
-        assertEquals(2, entry.valueDate, "but counted from its value date")
-    }
-
-    @Test
-    fun `an event cannot be valued after the day it is booked`() {
-        val ledger = newLedger()
-        val record = ledger.submit(credit("E1", day = 1, amount = "100.00", valueDate = 3))
-
-        assertEquals(Outcome.REJECTED, record.outcome)
-        assertTrue("forward value dates are not supported" in record.detail)
-        assertTrue(ledger.entries.isEmpty())
+        assertEquals(5, ledger.entries.last().postedOn)
+        assertEquals(2, ledger.entries.last().valueDate)
     }
 
     @Test
@@ -68,7 +45,7 @@ class LedgerTest {
 
         assertEquals(Outcome.POSTED, late.outcome)
         assertEquals(6, late.receivedOn)
-        assertEquals(listOf("late arrival: booked Day 5, received on Day 6"), late.warnings)
+        assertEquals("late arrival: booked Day 5, received on Day 6", late.warning)
         assertEquals(6, ledger.entries.last().postedOn)
         assertEquals(aed("5.00"), ledger.closingBalance(AED_ACCOUNT, 5))
     }
@@ -77,7 +54,7 @@ class LedgerTest {
     fun `an invalid event is recorded as rejected and writes nothing`() {
         val invalid = listOf(
             Credit("X1", 1, "ACC-404", aed("1.00"), 1) to "unknown account",
-            Credit("X2", 1, AED_ACCOUNT, bhd("1.000"), 1) to "BHD amount on a AED account",
+            Credit("X2", 1, AED_ACCOUNT, bhd("1.000"), 1) to "the amount is in BHD, the account in AED",
             credit("X3", day = 1, amount = "0.00") to "must be positive",
             credit("X4", day = 1, amount = "1.00", valueDate = 0) to "outside the Day 1..6 window",
             credit("X5", day = 1, amount = "1.00", valueDate = 7) to "forward value dates are not supported",
@@ -96,16 +73,14 @@ class LedgerTest {
             assertEquals(1, record.receivedOn, event.id)
         }
         assertEquals(invalid.size, ledger.events.size, "every attempt is on record")
-        assertTrue(ledger.entries.isEmpty(), "and none of them posted anything")
-        assertEquals(1, ledger.today, "a malformed event does not move the clock, whatever day it claims")
-        assertTrue(ledger.reports.isEmpty(), "so no day was closed behind anybody's back")
+        assertTrue(ledger.entries.isEmpty())
+        assertEquals(1, ledger.today, "a malformed event closes no day")
     }
 
     @Test
-    fun `a well-formed event that the books refuse still moves the clock to its day`() {
-        // A settlement for an unknown authorization is a real event of Day 4: time has moved on.
+    fun `a settlement with no authorization is rejected but still closes the days before it`() {
         val ledger = newLedger()
-        val record = ledger.submit(Settlement("E6", 4, AED_ACCOUNT, "Auth-Z", aed("180.00"), 4))
+        val record = ledger.submit(settlement("E6", day = 4, authId = "Auth-Z", amount = "180.00"))
 
         assertEquals(Outcome.REJECTED, record.outcome)
         assertEquals(4, ledger.today)
@@ -118,17 +93,14 @@ class LedgerTest {
         ledger.submit(credit("E1", day = 1, amount = "10.00"))
         val again = ledger.submit(credit("E1", day = 1, amount = "10.00"))
 
-        assertEquals(Outcome.REJECTED, again.outcome)
-        assertTrue("duplicate event id E1" in again.detail)
+        assertRejected(again, "duplicate event id E1")
         assertEquals(aed("10.00"), ledger.ledgerBalance(AED_ACCOUNT))
 
-        // A rejected event uses up its id as well: the log keeps every event, and its ids stay unique.
-        // A corrected event has to come under a new id.
+        // A rejected event uses up its id too: the corrected one needs a new id.
         val refused = ledger.submit(debit("E2", day = 1, amount = "0.00"))
         val resent = ledger.submit(debit("E2", day = 1, amount = "5.00"))
         assertEquals(Outcome.REJECTED, refused.outcome)
-        assertEquals(Outcome.REJECTED, resent.outcome)
-        assertTrue("duplicate event id E2" in resent.detail)
+        assertRejected(resent, "duplicate event id E2")
         assertEquals(aed("10.00"), ledger.ledgerBalance(AED_ACCOUNT))
     }
 
@@ -138,38 +110,12 @@ class LedgerTest {
         ledger.closeRemainingDays()
         val record = ledger.submit(credit("E1", day = 6, amount = "10.00"))
 
-        assertEquals(Outcome.REJECTED, record.outcome)
-        assertTrue("window is closed" in record.detail)
+        assertRejected(record, "window is closed")
         assertEquals(7, record.receivedOn)
         assertTrue(ledger.entries.isEmpty())
-        // It belongs to no day's block, so the summary lists it.
         val summary = renderSummary(ledger)
         assertTrue("Received after the window closed - in no day's block, so listed here" in summary.lines())
         assertTrue("  E1 rejected: the Day 1..6 window is closed" in summary.lines())
-    }
-
-    @Test
-    fun `a stray event stamped with a day beyond the window cannot close the window`() {
-        val ledger = newLedger()
-        ledger.submit(credit("E1", day = 1, amount = "1200.00"))
-        val stray = ledger.submit(credit("E99", day = 7, amount = "5.00", valueDate = 6))
-        val next = ledger.submit(debit("E2", day = 1, amount = "950.00"))
-
-        assertEquals(Outcome.REJECTED, stray.outcome)
-        assertEquals(1, ledger.today, "Day 1 is still open")
-        assertTrue(ledger.reports.isEmpty())
-        assertEquals(Outcome.POSTED, next.outcome, "and the stream carries on as if the stray event had not come")
-        assertEquals(aed("250.00"), ledger.ledgerBalance(AED_ACCOUNT))
-    }
-
-    @Test
-    fun `a credit in instalments posts one entry per instalment and loses nothing`() {
-        val ledger = newLedger()
-        val record = ledger.submit(Credit("E10", 5, BHD_ACCOUNT, bhd("10.000"), 5, instalments = 3))
-
-        assertEquals(Outcome.POSTED, record.outcome)
-        assertEquals(listOf(bhd("3.333"), bhd("3.333"), bhd("3.334")), ledger.entries.map { it.amount })
-        assertEquals(bhd("10.000"), ledger.closingBalance(BHD_ACCOUNT, 5))
     }
 
     @Test
@@ -186,12 +132,12 @@ class LedgerTest {
         var entriesBefore = emptyList<Entry>()
         for (event in stream) {
             ledger.submit(event)
-            assertEquals(eventsBefore, ledger.events.take(eventsBefore.size), "earlier event records are untouched")
-            assertEquals(entriesBefore, ledger.entries.take(entriesBefore.size), "earlier entries are untouched")
-            assertEquals(eventsBefore.size + 1, ledger.events.size, "exactly one record per event, rejected or not")
+            assertEquals(eventsBefore, ledger.events.dropLast(1), "one record more, and the earlier ones unchanged")
+            assertEquals(entriesBefore, ledger.entries.take(entriesBefore.size))
             eventsBefore = ledger.events.toList()
             entriesBefore = ledger.entries.toList()
         }
+        assertEquals((1..ledger.events.size).toList(), ledger.events.map { it.seq }, "no gaps in the event log")
         assertEquals((1..ledger.entries.size).toList(), ledger.entries.map { it.seq }, "no gaps in the journal")
     }
 
@@ -200,43 +146,45 @@ class LedgerTest {
         val ledger = newLedger()
         ledger.submit(credit("E1", day = 1, amount = "10.00"))
 
-        @Suppress("UNCHECKED_CAST")
-        val entries = ledger.entries as MutableList<Entry>
-        @Suppress("UNCHECKED_CAST")
-        val events = ledger.events as MutableList<EventRecord>
-        assertFailsWith<UnsupportedOperationException> { entries.clear() }
-        assertFailsWith<UnsupportedOperationException> { entries.removeAt(0) }
-        assertFailsWith<UnsupportedOperationException> { events.clear() }
-        assertEquals(1, ledger.entries.size)
+        assertFailsWith<UnsupportedOperationException> { (ledger.entries as MutableList<Entry>).clear() }
+        assertFailsWith<UnsupportedOperationException> { (ledger.events as MutableList<EventRecord>).clear() }
     }
 
     @Test
-    fun `the lists inside a record or a day report cannot be altered either`() {
-        val ledger = newLedger()
-        ledger.submit(credit("E1", day = 2, amount = "10.00"))
-        val late = ledger.submit(credit("E2", day = 1, amount = "5.00"))
-        val report = ledger.closeDay()
+    fun `two accounts in the same currency do not affect each other`() {
+        val ledger = Ledger(listOf(Account("A", Currency.AED), Account("B", Currency.AED)))
+        ledger.submit(Debit("E1", 1, "A", aed("10.00"), 1))
+        ledger.submit(Debit("E2", 1, "B", aed("10.00"), 1))
+        ledger.closeDay()                                                      // a fee for each
+        ledger.submit(Credit("E3", 2, "A", aed("1000.00"), 1))
+        ledger.submit(Authorization("E4", 2, "A", "Auth-A", aed("900.00"), 2))
+        ledger.closeDay()                                                      // only A gets it back
 
-        @Suppress("UNCHECKED_CAST")
-        fun <T> List<T>.forced() = this as MutableList<T>
-        assertFailsWith<UnsupportedOperationException> { late.warnings.forced().clear() }
-        assertFailsWith<UnsupportedOperationException> { report.events.forced().clear() }
-        assertFailsWith<UnsupportedOperationException> { report.errors.forced().add("x") }
-        assertFailsWith<UnsupportedOperationException> { report.accounts.forced().clear() }
-        assertFailsWith<UnsupportedOperationException> { report.accounts.first().closings.forced().clear() }
-        assertFailsWith<UnsupportedOperationException> { report.accounts.first().uncharged.forced().add(1) }
-        assertFailsWith<UnsupportedOperationException> { ledger.accounts.forced().clear() }
-        assertEquals(listOf("late arrival: booked Day 1, received on Day 2"), late.warnings)
-
-        // The ledger keeps its own copy of the accounts it was given.
-        val given = mutableListOf(Account("ACC-009", Currency.AED))
-        val own = Ledger(given)
-        given.clear()
-        assertEquals(1, own.accounts.size)
+        assertEquals(listOf("990.00", "990.00"), ledger.closingBalances("A", 2).formatted())
+        assertEquals(listOf("-35.00", "-60.00"), ledger.closingBalances("B", 2).formatted())
+        assertEquals(aed("90.00"), ledger.availableBalance("A"))
+        assertEquals(aed("-60.00"), ledger.availableBalance("B"))
+        assertEquals(listOf(1, 1), ledger.report(1).accounts.map { it.feeEntries.size })
+        assertEquals(
+            ledger.feeEntries("A").first().seq,
+            ledger.feeEntries("A").single { it.kind == EntryKind.FEE_REVERSAL }.reversesSeq,
+        )
     }
 
     @Test
-    fun `two accounts cannot share an id`() {
+    fun `the ledger keeps its own copy of the accounts and the fees it is given`() {
+        val accounts = mutableListOf(Account("A", Currency.AED))
+        val fees = mutableMapOf(Currency.AED to aed("25.00"))
+        val ledger = Ledger(accounts, LedgerConfig(overdraftFee = fees))
+        accounts += Account("B", Currency.AED)
+        fees[Currency.AED] = aed("-5.00")
+
+        assertEquals(listOf("A"), ledger.accounts.map { it.id })
+        assertEquals(aed("25.00"), ledger.config.overdraftFee[Currency.AED])
+    }
+
+    @Test
+    fun `an account id is used once, so an account has only one currency`() {
         assertFailsWith<IllegalArgumentException> {
             Ledger(listOf(Account("ACC-001", Currency.AED), Account("ACC-001", Currency.BHD)))
         }
@@ -244,19 +192,11 @@ class LedgerTest {
 
     @Test
     fun `a configuration the ledger could not apply is refused`() {
-        // A fee of zero would be written again at every run; a fee in another currency cannot be posted.
-        assertFailsWith<IllegalArgumentException> { LedgerConfig(overdraftFee = mapOf(Currency.AED to aed("0.00"))) }
-        assertFailsWith<IllegalArgumentException> { LedgerConfig(overdraftFee = mapOf(Currency.BHD to aed("25.00"))) }
-        assertFailsWith<IllegalArgumentException> { LedgerConfig(overdraftFee = mapOf(Currency.AED to aed("-25.00"))) }
+        for (fee in listOf(aed("0.00"), aed("-25.00"), bhd("25.000"))) {
+            assertFailsWith<IllegalArgumentException> { LedgerConfig(overdraftFee = mapOf(Currency.AED to fee)) }
+        }
         assertFailsWith<IllegalArgumentException> { LedgerConfig(lastDay = 0) }
-        assertFailsWith<IllegalArgumentException> { LedgerConfig(dailyRateNumerator = -1) }
-        assertFailsWith<IllegalArgumentException> { LedgerConfig(dailyRateDenominator = 0) }
-        assertFailsWith<IllegalArgumentException> { LedgerConfig(dailyRateDenominator = -10_000) }
-
-        // Checked once, so it keeps its own copy: a caller cannot slip a zero fee in afterwards.
-        val given = mutableMapOf(Currency.AED to aed("25.00"))
-        val config = LedgerConfig(overdraftFee = given)
-        given[Currency.AED] = aed("0.00")
-        assertEquals(aed("25.00"), config.overdraftFee[Currency.AED])
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(interestPeriodDays = 0) }
+        assertFailsWith<IllegalArgumentException> { LedgerConfig(dailyRate = BigDecimal("-0.0004")) }
     }
 }

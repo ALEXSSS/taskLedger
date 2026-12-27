@@ -1,160 +1,215 @@
 # Architecture notes
 
-Part 2 of the submission. Everything here follows from the ledger in this repository; function
-names refer to [`Ledger.kt`](../src/main/kotlin/ledger/Ledger.kt).
+Part 2 of the submission. Function names refer to
+[`Ledger.kt`](../src/main/kotlin/ledger/Ledger.kt).
 
-The design in one paragraph: the ledger keeps two append-only lists, an event log and a journal of
-postings, and computes everything else from them on demand: balances, the fees that stand,
-interest, the state of an authorization. Besides those lists it holds only the day it is on and
-the end-of-day reports it has issued. No balance and no authorization state is stored, so none can
-drift from the record. That is why the six-day replay is easy to trust, and it is exactly the
-property that does not survive growth.
+**The design.** The ledger keeps two append-only lists: an event log (what arrived and what was
+decided) and a journal (the postings). Everything else is computed from them when asked for, even the
+report of a past evening. Besides the lists it keeps only the current day, the accounts and the
+settings. A fee entry also notes the balance it was decided on; nothing is computed from that note.
+
+| Decision | Why | What it costs |
+|---|---|---|
+| Nothing is updated or deleted; a correction is a new entry. | The record stays complete. | The lists only grow. |
+| Balances, holds, authorization states and past reports are computed, not stored. | There is no second copy that can disagree with the record. | Every question reads the history (section 1). |
+| Every entry has a value date and a posting date. | The first says which days it counts for, the second when we knew. So any past evening can be shown as it was. | Each day has two figures: as reported and as it stands now. |
+| Fees and interest follow the restated balance. | A corrected error should not cost the customer anything. | Closed days can change (section 2). |
+| An authorization is decided once. | The merchant already has the answer. | A decision can turn out to rest on a wrong balance. The failing test shows this. |
+| Six days are a setting of the brief's replay (`Assignment.config`), not a limit of the ledger. | A real ledger does not stop on Day 6. | More code than six days need. |
+
+For six days and ten events simpler code gives the same figures. Where it would have tied the core to
+that size, I chose what a real ledger needs.
 
 ## 1. Append-only at scale
 
-**What breaks first.** At a hundred times the brief's volume, a thousand events, nothing: the
-whole replay still takes well under a second. What matters is the curve, and I measured it. One
-credit, one authorization and one settlement per account per day for six days, single runs on a
-laptop:
+**What breaks first.** At a hundred times the volume, a thousand events, nothing does: the replay
+takes about a tenth of a second. So I measured how the time grows, with one credit, one
+authorization and one settlement per account per day:
 
-| Accounts | Events | One authorization | Taking the events in | Six end-of-day runs |
-|---|---|---|---|---|
-| 100 | 1,800 | 0.7 ms | 0.3 s | 0.4 s |
-| 200 | 3,600 | 3.1 ms | 2.5 s | 3.1 s |
-| 400 | 7,200 | 13.6 ms | 21 s | 27 s |
+| Accounts | Days | Events | One authorization (last day) | Taking all events in | All end-of-day runs | The last one | Its report |
+|---|---|---|---|---|---|---|---|
+| 400 | 6 | 7,200 | 0.23 ms | 0.8 s | 0.05 s | 22 ms | 0.09 s |
+| 800 | 6 | 14,400 | 0.48 ms | 3.0 s | 0.20 s | 98 ms | 0.35 s |
+| 1,600 | 6 | 28,800 | 0.98 ms | 12.0 s | 0.81 s | 391 ms | 1.4 s |
+| 40 | 60 | 7,200 | 0.26 ms | 0.8 s | 0.05 s | 3 ms | 0.01 s |
+| 40 | 120 | 14,400 | 0.51 ms | 2.9 s | 0.17 s | 5 ms | 0.02 s |
+| 40 | 240 | 28,800 | 1.05 ms | 11.8 s | 0.70 s | 11 ms | 0.04 s |
 
-Twice the volume makes one decision four times slower and a day eight times slower. Storage is
-not the problem; a posting is a few dozen bytes. Time is, and one function causes most of it:
-`authorizations()`. The state of an authorization is not stored, so it is rebuilt on every call
-by searching the whole event log once for every authorization ever requested.
+Each row is one run on a laptop, so read the growth, not the absolute times. To repeat it:
+`./mvnw -q test-compile exec:java@scale`
+([`ScaleProbe.kt`](../src/test/kotlin/ledger/ScaleProbe.kt)).
 
-1. *The authorization path breaks first,* because it is the only code with a deadline. `authorize`
-   calls `ledgerBalance`, a pass over the journal of every account, and `activeHolds`, which is
-   that rebuild. A merchant is waiting for the answer.
-2. *The end-of-day run breaks next.* `closeDay` asks for the holds and the available balance of
-   every account, so it pays for the rebuild twice per account. `runFees` adds its own scans, every
-   day since Day 1 for every account, but they are the smaller term: the same 400 accounts with
-   credits only close their six days in 0.13 s.
+1. *Authorizations break first,* because a merchant is waiting. Each decision reads both lists in
+   full: all accounts, from the first day. Twice the history or twice the accounts, twice as slow.
+2. *The end-of-day run is next.* For every account it reads the journal again, and once more for every
+   earlier day it has to go back over. With nothing back-valued, as in the table, twice the history makes
+   a close twice as slow; twice the accounts, four times.
+3. *A report* is not part of the close. It is computed when asked for and slows down in the same way.
 
-**Where state accumulates without bound.**
+Memory is not the problem: a posting is a few dozen bytes.
 
-- The journal and the event log. Intended: they are the record. Rejected and duplicate events
-  grow the log as well, and a hold that is never settled never leaves the set of open holds.
-- The end-of-day snapshots (`DayReport`). Each carries the closing balance and accrual of every
-  day so far, so together they grow with the square of the number of days.
-- The one that matters is not bytes. It is the *open horizon*: any day can be restated by a
-  back-valued entry, so no prefix of the journal is ever closed and every computation has to
-  start at Day 1. The whole history stays in the working set for ever.
+**What I already changed.** The first version was fine for six days but slowed down much faster than
+the data grew. The results are the same.
 
-**The cheapest structural change: a period close with a checkpoint.** At a cut-off, append one
-record per account holding what the scans would otherwise recompute: the closing balance of day
-P, whether a fee stands against it, the exact interest numerator carried forward (the integer
-`interestSchedule` already keeps) and the open holds. Add one validation in `wellFormed`, where
-events are checked before they can change anything: an entry valued on or before P is refused, or
-sent down a controlled correction path. Every scan then starts at the checkpoint, the open holds
-are read instead of rebuilt, and everything before P can go to cold storage.
+- *Authorizations.* Before: search the whole log for each one. Now: a few passes over the log for all.
+- *Balances and interest.* Before: add up each day from the start. Now: one running total, in a report and
+  in the interest schedule. The fee walk still adds up each day it looks at.
+- *Fees.* Before: check every day from Day 1, every evening. For six days that works well. Now: start
+  at the earliest value date that arrived since the last close and go up to today. Earlier days
+  cannot have changed; later ones can.
+- *Reports.* Before: every evening's report was kept, each with the figures of all earlier days. With
+  forty accounts and hardly any events they filled 512 MB by Day 842. Now: computed when asked for.
 
-It costs one record type and one rule. No existing record changes shape, and the checkpoint is
-itself appended and can be verified by replay. Two things it must not forget: the duplicate
-checks search the whole log for an event id or an authorization id, so the checkpoint has to
-carry the ids it closes over; and reversing an event from before P means reading the archive,
-which belongs on the correction path. It defers the problem without solving it: inside the open
-period everything is still a scan. Keying the journal by account and keeping running balances
-comes next. I would not start there, because an index bounds nothing; it only makes an unbounded
-scan cheaper.
+At 400 accounts and six days one authorization went from 12 ms to about 0.2 ms and the six closes from
+29 s to 0.05 s (compared with commit 49f9334 on the same machine). The old close also made the day's
+report. That is now separate; the report of the last day takes 0.09 s.
+
+**What grows without bound.**
+
+- *The two lists.* That is intended. Rejected and duplicate events are kept too.
+- *The period that is still open.* This is the one that matters. A back-valued entry can change any
+  past day, so no part of the history is ever finished with.
+
+**The cheapest change: close the period.** At a cut-off, append one checkpoint record per account:
+the closing balance, whether a fee stands, the interest carried forward and the open holds. Then
+refuse any entry valued on or before that date, or send it to a separate correction process. Every
+scan starts at the checkpoint, and older records can be archived.
+
+- *Cost:* one new record type, one check in `problemWith`, and a new starting point for the functions that
+  read the lists from the beginning. Existing records do not change.
+- *Do not forget:* the checkpoint must also carry the event and authorization ids it covers, or
+  duplicates get through. Reversing an archived event needs the archive.
+- *Limit:* this defers the problem. Inside the open period everything is still a scan. Next would be an
+  index by account and running balances. I would not start there: an index makes the scan cheaper
+  but does not bound it.
 
 ## 2. Value-dated entries in production
 
-**What the replay already shows.** One debit valued three days back changed three closed days,
-produced three fees and cancelled the interest accrued on those days. Its correction reached four
-days back, needed three more compensating entries, and left an authorization decision of the day
-before standing on a balance the books now say was never there. Every figure the ledger had given
-out for those days was wrong after the fact, twice.
+**What the replay shows.** One late debit changed three closed days, added three fees and cancelled
+those days' interest. Its reversal undid that with three more entries. One authorization, declined in
+between, stayed declined on a balance that the books now say was never there.
+
+**An old payment is cancelled. What happens to the interest?** Two cases:
+
+- *Interest not credited yet.* It is only a calculation. The ledger redoes it on the corrected balances.
+- *Interest already credited.* It is money in the journal and is not rewritten. The ledger works out what was
+  due, subtracts what was credited, and posts the difference as a new entry, an `INTEREST_CORRECTION`.
+
+*Example* (a test in `LongRunTest`). The account holds 1,000.00. On Day 4 it is debited 500.00. Interest is
+credited every six days. On Day 20 the debit is cancelled:
+
+1. The 500.00 comes back at once, valued Day 4, as if it had never left.
+2. That evening the ledger goes day by day from Day 4 to Day 20. A day that was charged only because of the
+   debit gets its fee back (none here).
+3. When it reaches the last day of a period already credited (Days 6, 12 and 18), it posts the difference:
+
+| Period | Credited | Due | Correction |
+|---|---|---|---|
+| Days 1 to 6 | 1.80 | 2.40 | +0.60 |
+| Days 7 to 12 | 1.20 | 2.41 | +1.21 |
+| Days 13 to 18 | 1.21 | 2.41 | +1.20 |
+
+504.21 + 500.00 + 3.01 = 1,007.22, exactly what the account would hold if the debit had never happened. Days 19
+and 20 are not credited yet, so they are only recalculated.
+
+- *Why each correction is valued on the day of the credit it corrects,* and not on Day 20: the missing
+  interest would itself have earned interest since then. This way every day's balance ends where it would have
+  if the entry had been on time, unless an authorization was decided in between: that decision stays. A test
+  checks this for every day of 300 random streams of credits and debits.
+- *It also works downwards.* If too much was credited, the difference is taken back. That can overdraw a day
+  and cause a fee. The ledger gives no notice and sets no limit; a bank would need both.
+- *Not covered.* Statements and tax already reported are not corrected. Once a period is closed (section 1),
+  the difference should be one entry in the open period.
 
 **Operational surface.**
 
-- *Two truths per day:* what was reported at the close, and what the day looks like now
-  (`reported` and `final` in the summary). Statements, fee advices and the positions handed to
-  finance and treasury were built from the first. Somebody has to own the rule for reissuing a
-  figure that has already gone out.
-- *Recalculation.* Each back-valued entry re-runs fees and interest for every day it reaches.
-  The customer hears about a fee for a day long past, and then perhaps about its refund.
-- *Calendar.* A value date is a business date and the ledger counts integers. A real one needs a
-  business calendar (in the UAE, Monday to Friday, with holidays that follow the Hijri calendar
-  and are announced as they come), the cut-off of each payment rail, and one more calendar per
-  foreign currency.
-- *Privilege.* Back-valuing is the textbook way to hide an overdraft, earn interest never due or
-  avoid a fee. Here anyone who can submit an event can do it, and the fee run gives a fee back
-  after any back-valued credit, whoever asked for it and why.
-- *Monitoring.* Limits and transaction monitoring keyed on value date can be sidestepped. They
-  have to key on the day the entry was actually posted (`postedOn`).
+- *Two figures per day.* What was reported that evening, and what the day looks like now. Statements
+  and treasury reports used the first. Someone must decide when to reissue them.
+- *Recalculation.* Every late entry redoes fees and interest back to its value date. A customer may
+  hear about a fee for a day long past, and then about its refund.
+- *Calendar.* Value dates are business days. A bank needs a calendar (in the UAE, Monday to Friday,
+  with Islamic holidays confirmed only days ahead), payment cut-off times, and a calendar for each
+  foreign currency. The ledger only counts days.
+- *Abuse.* Back-valuing can hide an overdraft, earn undue interest or avoid a fee. Here anyone who can
+  submit an event can do it, and any back-valued credit that clears an overdraft gets the fee back.
+- *Monitoring.* Limits based on value date can be bypassed. They must use the posting date
+  (`postedOn`).
 
-**Regulatory surface.** I did not find a Central Bank of the UAE rule on the value dating of
-customer accounts as such. The exposure is indirect.
+**Regulatory surface.** I found no Central Bank of the UAE rule on value dating of customer accounts
+as such. The exposure is indirect.
 
-- *Conduct.* The Consumer Protection Regulation and its Standards require every fee to be
-  disclosed and a monthly statement that breaks down fees and interest; a fee that appears on
-  Day 5 "for Day 2" and is given back on Day 6 has to make sense there. They also forbid a bank
-  to benefit from its own errors: what the error cost the customer goes back at once, without a
-  claim, and the customer is told the cause and the impact. Where the back-valued debit was the
-  bank's mistake, that is one reason the fee run gives the fees back by itself. It is also where
-  the model falls short: it cannot state the impact, because it does not know Auth-B was
-  declined on a balance that was later withdrawn. A complaint gets a final answer within 30
-  business days and can then go to the ombudsman unit, Sanadak.
-- *Records.* Kept for at least five years, so that a single transaction can be reconstructed:
-  the original, the correction, who and why. Append-only gives the first half. The events carry
-  no user and no reason.
-- *Control.* Dual control ("four eyes") is an explicit expectation of the internal-control
-  rules. An entry that rewrites closed days is an obvious candidate, and here it has none.
-- *Reporting.* The regulatory returns (Banking Return Forms) and the IFRS accounts are cut from
-  closing balances. An entry valued before a reporting date restates a number that may already
-  be filed.
+- *Consumer protection.* Fees must be disclosed, and a monthly statement must break down fees and
+  interest. A bank may not profit from its own error: it returns the cost at once, without a claim,
+  and tells the customer the cause and the impact. This is one reason fees are given back
+  automatically. The ledger does not state the full impact: it never checks that Auth-B was declined on
+  a wrong balance. Complaints get a final answer within 30 business days and can then go
+  to Sanadak, the ombudsman unit.
+- *Records.* Kept for at least five years, so that a transaction can be reconstructed. Append-only
+  keeps what happened, but the events do not say who did it or why.
+- *Internal control.* Two-person approval is expected. An entry that rewrites closed days needs it,
+  and here it has none.
+- *Reporting.* Regulatory returns and IFRS accounts use closing balances. A back-valued entry can
+  change a figure that is already filed.
 
-**The one control: a back-value limit with dual control beyond it.** No entry may carry a value
-date before the last closed period (the checkpoint of section 1), and none earlier than the limit
-without a second person approving it, with a reason code and an impact report listing the days,
-fees, interest and authorization decisions it would change. The limit itself is policy. I would
-start at zero: nothing valued before the current business day without a second approver, relaxed
-only for named feeds that are late by design. Under that rule E7 would have met a second pair of
-eyes. Under a three-day limit it would not, and only its correction would. A reversal is always
-allowed to carry its original's value date. This control does not stop a wrong debit; it makes
-rewriting the past a rare, approved and explained event, and it is the same boundary that makes
-the checkpoint possible, which is why I would build it first.
+**The one control: a back-value limit, with a second approver beyond it.**
+
+- *The rule.* Nothing may be valued in a closed period, except through the correction process. Within
+  the open period, an entry valued earlier than the limit needs a second person, a reason code and
+  an impact report: the days, fees and interest it changes, and the authorizations decided on those
+  balances.
+- *The number.* It is the bank's policy. I would start at zero days, with exceptions only for named
+  feeds that are late by design.
+- *Reversals* do not count against the limit while the original is in the open period. Otherwise a
+  three-day limit would let the error in (E7) and hold back its correction (E9).
+- *What it does and does not do.* It does not stop a wrong debit. It makes changing the past rare,
+  approved and explained. It also sets the boundary the checkpoint needs, so I would build it first.
 
 ## 3. Authorization lifecycle
 
-An authorization in the model is `APPROVED`, `DECLINED` or `SETTLED`, read off the event log. Only
-a matching settlement moves it from approved to settled: the first one, on the same account, for
-no more than the hold. One settlement closes it even if it is for less; the rest of the hold is
-released. These are all the other ways it can end.
+An authorization is `APPROVED`, `DECLINED` or `SETTLED`. A matching settlement takes it from approved
+to settled. To match, a settlement must:
 
-| How it ends in the model | The real-world case | Behaviour I would mandate |
+- be well formed, and arrive after the approval and before the last day (if there is one) has closed;
+- name this authorization, on the same account;
+- be for no more than the hold;
+- be valued no earlier than the day of the approval.
+
+The first one that matches closes the authorization. If it is for less, the rest of the hold is
+released. Every other ending:
+
+| How it ends in the model | Real-world case | What I would require |
 |---|---|---|
-| **Declined at request.** The hold would take the available balance below zero. No hold, no entry, and the decision is final. | Insufficient funds at the till. | Final, never re-decided, recorded with its arithmetic (done). In addition: when a later correction shows the balance was wrong, as with Auth-B, list the decline for follow-up. The model does not. |
-| **Rejected before any decision.** Malformed (unknown account, wrong currency, amount not positive, a day outside the window, a duplicate event id) or reusing an authorization id. It never becomes an authorization. | A network retry or replay; a malformed message. | A duplicate must receive the *original* answer, not an error. The model returns an error. |
-| **Approved, and nothing ever arrives.** The hold stays for ever; at the end of the window it is simply still open. The same happens if its settlement arrived first and was refused as unmatched. | An abandoned purchase; a hotel or car-hire pre-authorization; a merchant that never ships; messages delivered out of order. | Expire the hold after a period set by transaction type, by appending a release record. A settlement that arrives after expiry is still posted, and flagged. |
-| **Approved, a settlement arrives and is refused.** It is above the hold, names another account, or is valued before the authorization. The settlement is rejected, the authorization stays approved and the hold is stranded. | A tip or fuel adjustment; a currency conversion difference; a clearing record routed to the wrong account. | Do not strand the hold. Accept within a defined tolerance, or post and dispute the excess, and release the hold either way. |
+| **Declined.** The hold would take the available balance below zero. No hold, no entry. A later settlement is refused too. | Not enough money at the till. | Final, and recorded with its arithmetic (done). If the balance later proves wrong, as with Auth-B, list the decline for follow-up (missing). |
+| **Rejected before a decision.** The request is malformed (unknown account, wrong currency, amount not positive, day outside the window, value date after the booked day, duplicate event id), comes after the window has closed, or reuses an authorization id. | A network retry; a malformed message; a request after the cut-off. | A retry gets the *original* answer; the model returns an error. A request after the close should be decided in the open period. A ledger with no last day always has one; the six-day replay has none and refuses the request. Anything else is refused with a reason and holds nothing (done). |
+| **Approved, and nothing arrives.** The hold stays. The same happens if its settlement came first, or named an unknown or a wrong authorization. | An abandoned purchase; a hotel or car-hire hold; a merchant that never ships; messages out of order; a wrong reference. | Expire the hold after a period set by transaction type, by appending a release record. Still post a settlement that comes after expiry, and flag it. Keep an unmatched settlement and retry it when its authorization arrives or its reference is corrected. |
+| **Approved, but the settlement is refused.** It is above the hold, names another account, is valued before the approval, comes after the window has closed, or is malformed. The hold stays until a correct one comes. | A tip or fuel adjustment; a currency difference; a record sent to the wrong account, misdated, late together with its authorization, or after the close. | Never leave the hold stranded. *Above the hold:* accept within a set tolerance; beyond it, post and dispute the excess; release the hold either way. *After the close:* post in the open period. *Valued before the approval:* post, valued on the posting day. *Wrong account or malformed:* send it back, and keep the hold until it is corrected or expires. |
 
-Two things the model cannot express at all. A hold cannot be *cancelled*: there is no event by
-which a merchant voids a sale, or the bank releases the holds on a blocked card or a closing
-account. And the mirror case, a settlement with no authorization, is rejected with nothing
-posted, where a card issuer normally has to pay the merchant's claim and has only a limited right
-to dispute it afterwards.
+**Two endings are missing.** A hold cannot *expire*, and it cannot be *cancelled*: a merchant cannot
+void a sale, and the bank cannot release the holds of a blocked card or a closing account.
+
+**The mirror case** is a settlement with no open authorization: unknown, declined or already settled.
+The model refuses it. A card issuer normally has to pay first and can only dispute it afterwards,
+under the rules of the card scheme.
 
 ## 4. What I cut and why
 
 | Cut | Why | Production risk it defers |
 |---|---|---|
-| In memory, single-threaded intake. | The brief excludes persistence. | A crash loses the ledger. Two concurrent authorizations on one account can both pass the balance check. |
-| Scans and rebuilt state instead of indexes, running balances or stored holds. | No second copy of state to keep in step; easy to verify. | Authorization latency and batch duration (section 1). |
-| No period close and no back-value limit. | The stream needs four days of reach. | Unlimited restatement of the past (section 2). |
-| Days are integers, and nothing can be valued after the day it is booked. | The brief counts days and has no forward-valued event. | No time zones, cut-offs or business calendar; value dates on non-business days; no post-dated entries. |
-| Decisions are neither revisited nor *flagged* when the balance behind them is restated. | Revisiting is wrong. Flagging needs each decision to keep the figures it was taken on. | Harm to a customer that nobody sees. This is the failing test. |
-| No hold expiry, no cancellation, no tolerance; an unmatched settlement is rejected. | No such events in the stream, and each needs an invented number. | Stranded holds, merchant claims left unposted, non-compliance with scheme rules. |
-| Single-sided postings: a fee has no income leg, interest no expense leg. | The brief asks for account balances. | The books cannot be shown to balance; nothing to reconcile with a general ledger. |
-| Interest is a derived schedule: one rate, simple, capitalised once, never restated after that. | The brief. | A back-valued entry after capitalisation leaves the credited interest wrong. No accrual postings for the accounts, and each evening's figure is provisional. No tiers, no tax. |
-| Fees are flat and in AED only; a fee can keep an account overdrawn; no cap, grace or waiver. | The rule as given, and no exchange rate was given. | Conduct risk. An overdrawn BHD account is reported and not charged. |
-| No user, approval or reason code on an event; the reason for a decision is free text. | The brief has no actors. | Nobody is accountable for a back-valued entry; the fee run cannot tell the bank's correction from a favour. |
-| A duplicate is rejected, not answered idempotently; a late arrival only raises a warning; gaps in the upstream sequence go unnoticed. | One stream, replayed once. | Retries produce errors in place of the original answer. A lost event is not detected. |
-| A reversal undoes a whole credit or debit, once, from the original's own value date. | That is what the stream does. | No partial reversal, refund or chargeback. |
-| End-of-day snapshots stay in memory. | They are what "reported against final" is printed from. | Quadratic growth (section 1). |
+| Kept in memory; events taken one at a time. | The brief excludes persistence. | A crash loses the ledger. Two authorizations at the same moment can both pass the balance check. |
+| No indexes, running balances or stored holds. | Nothing to keep in step; easy to verify. | Slow authorizations and long closes (section 1). |
+| No period close and no back-value limit. | The stream needs to reach back four days. | The past can be changed without limit (section 2). |
+| Days are whole numbers. No value date after the booked day. | That is all the brief uses. | No time zones, cut-offs, business calendar or post-dated entries. |
+| The clock is the booked day of the events. | The brief has no other clock. | One event with a wrong later day closes the days before it, and what follows counts as late. With no last day, nothing limits how far. |
+| Accounts are fixed at the start, at zero. | The brief has two accounts and no account events. | No opening, closing or blocking an account. |
+| Debits and settlements are not checked against the balance; no overdraft limit. | The fee rule assumes accounts can go negative. | Unlimited credit for a flat daily fee. |
+| One currency per account. | No exchange rate is given. | No foreign-currency postings. |
+| An amount with too many decimals is refused before it becomes an event. No upper limit on amounts or on the number of instalments. | The amounts in the stream are small and well formed, and E10 has three instalments. | A bad amount leaves no trace in the log. A balance above about 9 × 10^16 AED stops the run. One credit can ask for millions of instalments and gets a posting for each. |
+| Decisions made on a balance that later changed are not *flagged*. | Changing them would be wrong. Flagging them is one more step every evening; it is left open as the failing test. | Harm to a customer that nobody sees. |
+| No hold expiry, cancellation, tolerance or second clearing. Unmatched settlements are refused. | The stream needs none, and I would have had to invent the numbers. Refusing is criterion 4, which I accept. | Stranded holds, unpaid merchant claims, breach of scheme rules. |
+| Past reports are computed again, not kept. | The lists and the settings always give the same result. | What a customer was told is not on record. A change in the code or the rate would change old reports. |
+| One-sided postings: no income side for fees, no expense side for interest. | The brief asks for account balances. | Nothing to reconcile with a general ledger. |
+| One interest rate, simple within a period; periods are a fixed number of days. Accruals are not postings. | The brief. | No calendar months, tiers or tax. Each evening's figure is provisional. No notice of a correction. |
+| A flat fee, in AED only. A fee can keep an account overdrawn. No cap or waiver. | The rule as given; no exchange rate. | Conduct risk. An overdrawn BHD account is reported but not charged. |
+| No user, approver or reason code on events. | The brief has no actors. | Nobody answers for a back-valued entry. The fee run cannot tell a correction from a favour. |
+| A duplicate gets an error, not the first answer. A late event only gets a warning. Missing events are not noticed. | One stream, replayed once. | Retries fail; a lost event goes unseen. |
+| A reversal undoes a whole credit or debit, once, from the value date of the entry it undoes. | That is what the stream does. | No partial reversal, refund or chargeback. |
